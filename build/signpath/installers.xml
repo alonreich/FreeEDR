@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "installers": paste into SignPath > Project FreeEDR > Artifact configurations (slug: installers).
+     Signs the installer and the update package (obj/EdrBuild/sign/installers). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="FreeEDR-Setup.exe" product-name="FreeEDR">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="FreeEDR-Update.exe" product-name="FreeEDR">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

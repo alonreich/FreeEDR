@@ -1,0 +1,28 @@
+# Public IPv4 addresses allowed in the repository (Privacy-Scan.ps1). One per line: ip <address>  # reason
+# Only well-known public service addresses or deliberately fake ones. Never a real user's, attacker's or server's IP
+# taken from a real PC; for those use 192.0.2.x, 198.51.100.x or 203.0.113.x (reserved for documentation).
+ip 8.8.8.8          # Google public DNS
+ip 8.8.4.4          # Google public DNS
+ip 1.1.1.1          # Cloudflare public DNS
+ip 1.0.0.1          # Cloudflare public DNS
+ip 9.9.9.9          # Quad9 public DNS
+ip 149.112.112.112  # Quad9 public DNS
+ip 208.67.222.222   # OpenDNS
+ip 208.67.220.220   # OpenDNS
+ip 192.0.2.0          # test: range start of Google DNS block in a feed sample
+ip 192.0.2.255        # test: range end of Google DNS block in a feed sample
+ip 1.2.3.4          # fake test IP
+ip 5.6.7.8          # fake test IP
+ip 5.6.7.9          # fake test IP
+ip 203.0.113.11      # fake test IP
+ip 198.51.100.255    # test: CIDR range edge
+ip 1.10.16.5        # test: inside a sample Spamhaus DROP range
+ip 1.10.17.1        # test: just outside a sample Spamhaus DROP range
+ip 203.0.113.200       # test: inside a sample feed range
+ip 203.0.113.45         # fake test IP inside a sample feed range
+ip 198.51.100.3         # fake test IP
+ip 198.18.113.77    # test: just outside the 198.51.100.0/24 documentation range
+ip 7.7.0.0          # version number (PowerShell 7.7.0.0), not an IP
+ip 2.6.1.0          # version number (WSL 2.6.1.0), not an IP
+ip 8.9.8.1          # version number (Notepad++), not an IP
+ip 8.9.9.1          # version number (Notepad++), not an IP

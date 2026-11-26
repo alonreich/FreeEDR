@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "programs": paste into SignPath > Project FreeEDR > Artifact configurations (slug: programs).
+     Signs the four FreeEDR programs uploaded by the release workflow (obj/EdrBuild/sign/programs, zipped by actions/upload-artifact). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="FreeEDR-Engine.exe" product-name="FreeEDR">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="FreeEDR-Control.exe" product-name="FreeEDR">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="FreeEDR-Installer.exe" product-name="FreeEDR">
+      <authenticode-sign/>
+    </pe-file>
+    <pe-file path="tray/FreeEDR-Tray.exe" product-name="FreeEDR">
+      <authenticode-sign/>
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

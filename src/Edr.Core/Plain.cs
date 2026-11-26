@@ -1,0 +1,182 @@
+namespace Edr.Core;
+
+public static class Verdicts
+{
+    public const string NeedsYou = "needs-you";
+    public const string ProbablyFine = "probably-fine";
+    public const string Info = "info";
+
+    public static string Label(string v) => v switch { NeedsYou => "Needs you", ProbablyFine => "Probably fine", _ => "Info" };
+
+    public const string Act = "act", Check = "check", Fyi = "fyi";
+
+    public static (string Label, string Level) Danger(Row r)
+    {
+        if (r.Muted) return ("", "");
+        if (r.Pinned) return ("Was this you?", Check);
+        var rank = Catalog.Rank(r.Ev?.S("severity") is { Length: > 0 } s ? s : r.Sev) ?? 0;
+        if (r.Verdict == NeedsYou) return rank >= 3 ? ("Act now", Act) : ("Check", Check);
+        if (r.Verdict is ProbablyFine or Info) return ("FYI", Fyi);
+        if (r.Kind is "cve" or "defender") return rank >= 3 ? ("Act now", Act) : rank == 2 ? ("Check", Check) : ("FYI", Fyi);
+        return ("", "");
+    }
+
+    private static readonly HashSet<string> Lolbins = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "pwsh.exe", "powershell.exe", "powershell_ise.exe", "cmd.exe", "rundll32.exe", "regsvr32.exe", "mshta.exe", "wscript.exe", "cscript.exe",
+        "certutil.exe", "bitsadmin.exe", "schtasks.exe", "reg.exe", "net.exe", "net1.exe", "wmic.exe", "msiexec.exe", "conhost.exe", "python.exe",
+        "pythonw.exe", "node.exe", "java.exe", "javaw.exe", "bash.exe", "sh.exe", "wsl.exe", "testhost.exe", "dotnet.exe",
+    };
+
+    public static bool IsLolbin(string path) => Lolbins.Contains(Ps.Leaf(path));
+
+    public static bool IsUserWritable(string path)
+    {
+        if (path.Length == 0) return false;
+        var pr = EdrPaths.ProfilesRoot;
+        if (pr.Length > 0 && path.StartsWith(pr + "\\", StringComparison.OrdinalIgnoreCase)) return true;
+        return path.Contains(@"\Temp\", StringComparison.OrdinalIgnoreCase) || path.Contains(@"\ProgramData\", StringComparison.OrdinalIgnoreCase) ||
+               path.Contains(@"\Users\Public\", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? TrustedMaker(string process, string parent, IReadOnlyList<string> ancestors, Func<string, string?> signerOf)
+    {
+        string? Signed(string p) => p.Length == 0 || !Path.IsPathRooted(p) ? null : signerOf(p);
+        if (process.Length > 0 && !IsLolbin(process) && Signed(process) is { Length: > 0 } s) return s;
+        foreach (var p in new[] { parent }.Concat(ancestors).Where(p => p.Length > 0).Take(2))
+        {
+            if (IsLolbin(p)) continue;
+            return Signed(p) is { Length: > 0 } ps ? ps : null;
+        }
+        return null;
+    }
+
+    public static (string Verdict, string Why) Of(Rec e, int count, bool pinned, Func<string, string?> signerOf)
+    {
+        var sev = e.S("severity");
+        var rank = Catalog.Rank(sev) ?? 2;
+        if (pinned) return (NeedsYou, "Only you know whether this was you.");
+        if (rank >= 4) return (NeedsYou, "Rated critical: check it now.");
+        if (Ps.Eq(e.S("blade"), "defender") && e.S("kind").EndsWith("-audit", StringComparison.OrdinalIgnoreCase))
+            return (Info, "Microsoft Defender only noted it (audit mode); nothing was blocked or harmed.");
+        if (Ps.Eq(e.S("blade"), "sweep") && rank >= 3) return (NeedsYou, "Found on this PC by the start-up check.");
+        if (rank <= 1) return (Info, "Low importance: for your information.");
+        if (Ps.Eq(e.S("blade"), "network")) return (NeedsYou, "This PC talked to an address or name on a public threat list; a signed program can be misused too.");
+        if (Ps.Eq(e.S("blade"), "clipboard")) return (NeedsYou, "Dangerous text is on your clipboard: check where it came from before you paste it.");
+        var sigma = Ps.Eq(e.S("blade"), "sigma");
+        var proc = sigma ? SigmaProcess.Of(e).Image : e.S("process");
+        var par = sigma ? SigmaProcess.Of(e).Parent : e.S("parent");
+        if (TrustedMaker(proc, par, e.Strings("ancestors"), signerOf) is { } maker)
+            return (ProbablyFine, $"Done by software with a valid digital signature ({maker}).");
+        if (count >= (rank >= 3 ? 20 : 5)) return (ProbablyFine, $"Seen {count} times, always the same way: most likely normal for this PC.");
+        return (NeedsYou, rank >= 3 ? "Unusual and rated high: have a look." : "Unusual for this PC: have a look.");
+    }
+}
+
+public static class Plain
+{
+    private static readonly Dictionary<string, string> RuleTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Encoded PowerShell command"] = "PowerShell ran a hidden (encoded) command",
+        ["PowerShell download or in-memory execution"] = "PowerShell downloaded or ran code from memory",
+        ["Shadow copy or recovery tampering"] = "Something tried to delete your backups",
+        ["Credential dumping tool"] = "A password-stealing tool was started",
+        ["LSASS memory dump"] = "Something tried to copy Windows' password memory",
+        ["Code injected into LSASS"] = "A program injected code into Windows' password process",
+        ["LSASS memory read (credential theft)"] = "A program read Windows' password memory",
+        ["Defender tampering"] = "Something tried to weaken Microsoft Defender",
+        ["FreeEDR or Sysmon tampering"] = "Something tried to stop or change FreeEDR or its sensor",
+        ["Program started from FreeEDR's user folders"] = "A program ran from a FreeEDR data folder",
+        ["Defender exclusion added"] = "A Microsoft Defender exclusion was added",
+        ["Event log cleared"] = "Windows logs were erased",
+        ["Office app started a shell"] = "An Office document opened a command window",
+        ["Winlogon hijack"] = "Windows sign-in settings were changed",
+        ["Debugger hijack (IFEO)"] = "A program was set to run instead of another one",
+        ["Unsigned driver loaded"] = "A driver without a signature was loaded",
+        ["mshta script execution"] = "A web script ran through mshta",
+        ["certutil download or decode"] = "certutil downloaded or decoded a file",
+        ["regsvr32/rundll32 script abuse"] = "rundll32/regsvr32 ran a script or web content",
+        ["bitsadmin download"] = "bitsadmin downloaded a file",
+        ["Script run from Downloads or Temp"] = "A script ran from Downloads or Temp",
+        ["New user or admin group change"] = "A user account or the admin group was changed",
+        ["Windows script/LOLBin made a network connection"] = "A Windows tool went online unexpectedly",
+        ["Startup entry added or changed (Run key)"] = "A program set itself to start with Windows",
+        ["File added to a Startup folder"] = "A file was put in the Startup folder",
+        ["Scheduled task created from command line"] = "A scheduled task was created",
+        ["Executable launched from Downloads"] = "A program ran from your Downloads folder",
+        ["WMI persistence"] = "A hidden WMI auto-start was created",
+        ["Command line imitates FreeEDR's own scripts"] = "A program pretends to be FreeEDR",
+    };
+
+    private static readonly (string Pattern, string Title)[] SigmaTitles =
+    [
+        (@"Log (File )?Cleared|Eventlog Cleared", "Windows logs were erased"),
+        (@"External Remote (SMB|RDP) Logon from Public IP|Logon from Public IP", "Someone signed in from the internet"),
+        (@"Base64|Encoded|Obfuscat", "PowerShell ran a hidden (encoded) command"),
+        (@"\bRUN Key\b|Run Key|Autorun|Startup Folder|Persistence", "A program set itself to start with Windows"),
+        (@"Scheduled Task", "A scheduled task was created"),
+        (@"^Antivirus|Defender", "Microsoft Defender found something"),
+        (@"Mimikatz|LSASS|Credential Dump|Password Dump", "Possible password theft"),
+        (@"User (Added|Created)|Local Admin|Admin Group|Group Membership", "A user account or admin group was changed"),
+        (@"Download|Web Request|Curl|Wget|Invoke-WebRequest", "Something downloaded a file"),
+        (@"Service (Installed|Creation)|New Service", "A new Windows service was installed"),
+        (@"Remote Desktop|RDP", "Remote Desktop activity"),
+    ];
+
+    public static string Title(Rec e)
+    {
+        var blade = e.S("blade").ToLowerInvariant();
+        var t = e.S("title");
+        switch (blade)
+        {
+            case "realtime":
+                return RuleTitles.TryGetValue(e.T("rule") ? e.S("rule") : t, out var r) ? r : t;
+            case "sigma":
+                foreach (var (p, title) in SigmaTitles) if (Ps.Match(t, p)) return title;
+                return t;
+            case "wail2ban" when Ps.Eq(e.S("kind"), "login"):
+                return $"Someone signed in from the internet ({e.S("ip")})";
+            case "ioc": return "Known malware found";
+            case "yara": return "A file matched a malware pattern";
+            default: return t;
+        }
+    }
+
+    public static string Goal(Rec e)
+    {
+        if (Ps.Eq(e.S("blade"), "clipboard"))
+            return Ps.Eq(e.S("rule"), ClipboardRules.AddressSwap) ? "Send your crypto payment to the attacker" : "Trick you into running malware yourself";
+        if (Ps.Eq(e.S("blade"), "network"))
+            return Ps.Eq(e.S("kind"), "vpn") ? "Route this PC's traffic through a tunnel" : "Contact a malicious server (command, phishing or malware site)";
+        var rule = e.T("rule") ? e.S("rule") : e.S("title");
+        var t = (rule + " " + e.S("title")).ToLowerInvariant();
+        if (t.Contains("lsass") || t.Contains("credential") || t.Contains("password")) return "Steal passwords";
+        if (t.Contains("run key") || t.Contains("startup") || t.Contains("scheduled task") || t.Contains("wmi") || t.Contains("winlogon") || t.Contains("ifeo") || t.Contains("service"))
+            return "Start automatically with Windows (stay on the PC)";
+        if (t.Contains("log") && t.Contains("clear")) return "Hide tracks";
+        if (t.Contains("defender")) return "Weaken antivirus protection";
+        if (t.Contains("shadow") || t.Contains("ransom")) return "Prevent recovery (ransomware)";
+        if (t.Contains("download") || t.Contains("network") || t.Contains("certutil") || t.Contains("bitsadmin")) return "Download or contact something on the internet";
+        if (t.Contains("encoded") || t.Contains("base64") || t.Contains("obfusc")) return "Run commands while hiding what they are";
+        if (t.Contains("user") || t.Contains("group")) return "Get more rights on this PC";
+        if (t.Contains("signed in") || t.Contains("login") || t.Contains("logon")) return "Get into this PC from another computer";
+        if (Ps.Eq(e.S("blade"), "ioc") || Ps.Eq(e.S("blade"), "yara") || Ps.Eq(e.S("blade"), "defender")) return "Run malicious software";
+        return "Unknown - see the technical details";
+    }
+
+    public static (string Now, string Future) Outcome(Rec e)
+    {
+        var blade = e.S("blade").ToLowerInvariant();
+        if (blade == "wail2ban")
+            return Ps.Eq(e.S("kind"), "login") ? ("Allowed: the sign-in used a valid password.", "")
+                                               : ("Counted; the password-guessing guard blocks the address after repeated failures.", "Already enforced by the password-guessing guard.");
+        if (blade == "defender")
+            return e.S("kind").EndsWith("-audit", StringComparison.OrdinalIgnoreCase)
+                ? ("Not blocked: Microsoft Defender runs this rule in audit mode.", "Switching the Defender rule to block mode would stop it.")
+                : ("Handled by Microsoft Defender.", "Already enforced by Microsoft Defender.");
+        if (blade == "clipboard") return ("Reported only: FreeEDR did not change or clear the clipboard.", "Do not paste the text; copy something else to replace it.");
+        if (blade == "network")
+            return ("Reported only: the connection was not blocked.", "Block the address or domain in your router or firewall if you do not need it.");
+        return ("Detected only - not blocked. FreeEDR runs in detect-only mode, so the action went ahead.", "");
+    }
+}
