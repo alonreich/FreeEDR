@@ -209,6 +209,7 @@ tag and "Unreleased" is empty):
 - Behind the scenes: removed leftover code nobody used, so FreeEDR is a little smaller and easier to maintain. Nothing changes for you.
 
 ### Technical
+- Tests: network-reputation, RDAP and prompt-mask samples use documentation IPs (192.0.2.x / 198.51.100.x / 203.0.113.x, 198.18.x for the non-documentation case) instead of real public addresses; their `developer_tools/privacy-allow.txt` entries are removed.
 - Tests: neutral development folder (`C:\Dev\`) in path samples.
 - Privacy guard: `developer_tools\Privacy-Scan.ps1` (+ `privacy-allow.txt`) as build gate `Gates.PrivacyScan` and git hooks `.githooks\pre-commit` / `pre-push` (scan every pushed commit, refuse `archive/*`); the build sets `core.hooksPath`. Sanity test checks it catches samples.
 - Tests and docs: golden-model tests use only the synthetic fixtures, test IPs use documentation ranges, history docs carry no machine-specific notes; AGENTS.md states the no-real-PC-data rule.

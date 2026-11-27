@@ -48,7 +48,7 @@ public class NetworkClipboardTests
             [("203.0.113.0/24", "A"), ("203.0.113.16/28", "B"), ("5.6.7.8/32", "C"), ("2001:db8::/32", "D"), ("198.51.100.0/24", "E")], []);
         Assert.Equal(5, rep.IpCount);
         Assert.NotNull(rep.IpListed("203.0.113.200"));
-        Assert.NotNull(rep.IpListed("1.10.17.1"));
+        Assert.NotNull(rep.IpListed("203.0.113.17"));
         Assert.Equal("C", rep.IpListed("5.6.7.8"));
         Assert.Null(rep.IpListed("5.6.7.9"));
         Assert.Equal("E", rep.IpListed("198.51.100.255"));
