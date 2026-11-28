@@ -9,6 +9,7 @@ internal static class Versioning
     {
         "short" => string.Create(CultureInfo.InvariantCulture, $"{utc.Year % 100}.{utc.Month}.{utc.Day * 100 + utc.Hour}.0"),
         "patch" => Bump(current),
+        "day" => string.Create(CultureInfo.InvariantCulture, $"{utc.Year % 100}.{utc.Month}.{utc.Day}"),
         _ => utc.ToString("yyyy.MM.dd.HHmm", CultureInfo.InvariantCulture),
     };
 
@@ -100,11 +101,27 @@ internal static class Versioning
         return m.Success ? m.Groups[1].Value.Trim() : null;
     }
 
+    public static string? LatestText(string root, string? path, string prefix)
+    {
+        if (path is null) return null;
+        string full = Path.Combine(root, path);
+        if (!File.Exists(full)) return null;
+        string text = File.ReadAllText(full).Replace("\r\n", "\n", StringComparison.Ordinal);
+        int start = text.IndexOf("\n" + prefix, StringComparison.Ordinal);
+        if (start < 0) return null;
+        int body = text.IndexOf('\n', start + 1);
+        if (body < 0) return null;
+        int end = text.IndexOf("\n" + prefix, body, StringComparison.Ordinal);
+        string section = end < 0 ? text[(body + 1)..] : text[(body + 1)..end];
+        int rule = section.IndexOf("\n---", StringComparison.Ordinal);
+        return (rule >= 0 ? section[..rule] : section).Trim();
+    }
+
     public static bool HasContent(string? text) =>
-        text is not null && text.Split('\n').Select(l => l.Trim()).Any(l => l.Length > 0 && !l.StartsWith('#') && l != "-" && l != "---"
+        text is not null && System.Text.RegularExpressions.Regex.Replace(text, "(?s)<!--.*?-->", string.Empty).Split('\n').Select(l => l.Trim()).Any(l => l.Length > 0 && !l.StartsWith('#') && l != "-" && l != "---"
             && !l.Equals("- None.", StringComparison.OrdinalIgnoreCase) && !l.Equals("- None", StringComparison.OrdinalIgnoreCase));
 
-    public static void Promote(string root, string? path, string pending, string version)
+    public static void Promote(string root, string? path, string pending, string version, string format = "## v{version} ({date})")
     {
         if (path is null) return;
         string full = Path.Combine(root, path);
@@ -113,7 +130,7 @@ internal static class Versioning
         string nl = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         var rx = new Regex($@"(?m)^##\s+{Regex.Escape(pending)}\s*$");
         string date = DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-        text = rx.Replace(text, $"## {pending}{nl}{nl}## v{version} ({date})", 1);
+        text = rx.Replace(text, $"## {pending}{nl}{nl}" + format.Replace("{version}", version, StringComparison.Ordinal).Replace("{date}", date, StringComparison.Ordinal), 1);
         File.WriteAllText(path: full, contents: text, encoding: new System.Text.UTF8Encoding(false));
     }
 }

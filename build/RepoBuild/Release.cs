@@ -43,11 +43,15 @@ internal static class Release
         }
         string tag = "v" + ctx.Version;
         if (Cli.Git("rev-parse", "-q", "--verify", "refs/tags/" + tag).Exit == 0 || Cli.Git("ls-remote", "--tags", "origin", "refs/tags/" + tag).Out.Length > 0)
-            problems.Add($"The tag {tag} already exists. Versions follow the clock ({(cfg.Scheme == "short" ? "one per hour" : "one per minute")}): wait and run again.");
+            problems.Add($"The tag {tag} already exists. Versions follow the clock ({(cfg.Scheme switch { "short" => "one per hour", "day" => "one per day", _ => "one per minute" })}): wait and run again.");
         bool gh = GhReady();
         if (!gh) problems.Add("The GitHub CLI (gh) is missing or not signed in. Fix: winget install GitHub.cli, then gh auth login");
-        string notes = Versioning.PendingText(ctx.Root, cfg.Changelog, cfg.ChangelogPending) ?? string.Empty;
-        if (cfg.Changelog is not null && !Versioning.HasContent(notes))
+        string notes = cfg.ChangelogLatest is { } latestPrefix
+            ? Versioning.LatestText(ctx.Root, cfg.Changelog, latestPrefix) ?? string.Empty
+            : Versioning.PendingText(ctx.Root, cfg.Changelog, cfg.ChangelogPending) ?? string.Empty;
+        if (cfg.Changelog is not null && cfg.ChangelogLatest is not null && !Versioning.HasContent(notes))
+            problems.Add($"{cfg.Changelog} has no release notes under its newest '{cfg.ChangelogLatest}' heading.");
+        else if (cfg.Changelog is not null && cfg.ChangelogLatest is null && !Versioning.HasContent(notes))
             problems.Add($"{cfg.Changelog} has nothing under '## {cfg.ChangelogPending}'. Write the release notes there first.");
         if (cfg.NotesCheck is not null)
         {
@@ -96,7 +100,7 @@ internal static class Release
     {
         Config cfg = ctx.Config;
         Versioning.Stamp(cfg, ctx, log);
-        if (cfg.ChangelogPromote) Versioning.Promote(ctx.Root, cfg.Changelog, cfg.ChangelogPending, plan.Version);
+        if (cfg.ChangelogPromote && cfg.ChangelogLatest is null) Versioning.Promote(ctx.Root, cfg.Changelog, cfg.ChangelogPending, plan.Version, cfg.ChangelogFormat);
         Versioning.Promote(ctx.Root, cfg.TechChangelog, cfg.TechChangelogPending, plan.Version);
         if (cfg.NotesPromote is not null) Steps.Run([cfg.NotesPromote], ctx, log);
         var add = new List<string> { "add", "--" };

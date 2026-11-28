@@ -12,8 +12,8 @@ internal static class DevRun
         try
         {
             DevRunConfig dev = cfg.DevRun ?? throw new BlockedException("DEV RUN BLOCKED - build\\app.json has no devRun section", ["Add a devRun section (project, exe) to build\\app.json."]);
-            var ctx = new Context { Root = root, Config = cfg, Dev = true, Version = Versioning.Dev(cfg.Scheme, DateTime.UtcNow) };
-            Steps.Run(cfg.Checks.Where(s => s.Raw.TryGetProperty("devRun", out var d) && d.GetBoolean()), ctx, log);
+            var ctx = new Context { Root = root, Config = cfg, Dev = true, DevRun = true, Version = Versioning.Dev(cfg.Scheme, DateTime.UtcNow) };
+            Steps.Run(cfg.Checks.Where(s => s.When == "devrun" || (s.Raw.TryGetProperty("devRun", out var d) && d.GetBoolean())).Select(s => s.When == "devrun" ? s : new Step(s.Raw) ), ctx, log);
             Steps.CloseRepoProcesses(root, log);
             string app = Path.Combine(runDir, "app");
             string[] publish = ["build", Path.Combine(root, dev.Project), "-c", dev.Configuration, "-o", app, "-nologo", "-v", "m", "-p:PublishAot=false"];

@@ -62,6 +62,8 @@ internal static class Signing
             "$self = $cert.Subject -eq $cert.Issuer;" +
             "foreach ($file in ($env:RB_FILES -split '\\|')) {" +
             " $done = $false;" +
+            " $cur = Get-AuthenticodeSignature -LiteralPath $file;" +
+            " if ($cur.SignerCertificate -and $cur.SignerCertificate.Thumbprint -eq $cert.Thumbprint -and $cur.TimeStamperCertificate -and ($cur.Status -eq 'Valid' -or ($self -and $cur.Status -eq 'UnknownError'))) { [Console]::WriteLine('[Sign] Already signed and timestamped by this certificate: ' + [IO.Path]::GetFileName($file)); continue };" +
             " foreach ($tsa in @(" + tsas + ")) {" +
             "  try { $sig = Set-AuthenticodeSignature -LiteralPath $file -Certificate $cert -HashAlgorithm SHA256 -TimestampServer $tsa -ErrorAction Stop } catch { [Console]::WriteLine('[Sign] Timestamp server ' + $tsa + ' failed: ' + $_.Exception.Message); continue };" +
             "  $ours = $sig.SignerCertificate -and $sig.SignerCertificate.Thumbprint -eq $cert.Thumbprint;" +

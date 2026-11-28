@@ -10,6 +10,7 @@ internal sealed class Context
     public required bool Dev { get; init; }
     public required string Version { get; set; }
     public string? Thumbprint { get; set; }
+    public bool DevRun { get; init; }
 }
 
 internal sealed class StepFailed(string message) : Exception(message);
@@ -20,7 +21,8 @@ internal static class Steps
     {
         foreach (Step step in steps)
         {
-            if (!step.Applies(ctx.Dev)) continue;
+            bool flaggedForDevRun = step.Raw.TryGetProperty("devRun", out JsonElement dr) && dr.ValueKind == JsonValueKind.True;
+            if (!step.Applies(ctx.Dev, ctx.DevRun) && !(ctx.DevRun && flaggedForDevRun)) continue;
             JsonElement s = step.Raw;
             if (Config.Str(s, "title") is { } title) log.Info("[STEP] " + Versioning.Expand(title, ctx));
             if (s.TryGetProperty("aot", out JsonElement aot) && aot.GetBoolean() && !Cli.EnsureMsvcToolchain(log))
@@ -31,7 +33,12 @@ internal static class Steps
             if (s.TryGetProperty("copy", out JsonElement copy)) Copy(copy, ctx, log);
             if (s.TryGetProperty("move", out JsonElement move)) Move(move, ctx);
             if (s.TryGetProperty("delete", out JsonElement del))
-                foreach (JsonElement p in del.EnumerateArray()) Delete(Inside(ctx.Root, Versioning.Expand(p.GetString()!, ctx)));
+                foreach (JsonElement p in del.EnumerateArray())
+                {
+                    string target = Versioning.Expand(p.GetString()!, ctx);
+                    if (target.Contains('*') || target.Contains('?')) foreach (string f in Glob(target, ctx.Root)) Delete(f);
+                    else Delete(Inside(ctx.Root, target));
+                }
             if (s.TryGetProperty("zip", out JsonElement zip))
             {
                 string from = Inside(ctx.Root, Versioning.Expand(Config.Str(zip, "from")!, ctx));
@@ -54,7 +61,7 @@ internal static class Steps
 
     private static void RunCommand(JsonElement s, JsonElement run, Context ctx, Log log)
     {
-        string[] parts = run.EnumerateArray().Select(a => Versioning.Expand(a.GetString()!, ctx)).ToArray();
+        string[] parts = run.EnumerateArray().Select(a => Environment.ExpandEnvironmentVariables(Versioning.Expand(a.GetString()!, ctx))).ToArray();
         var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (s.TryGetProperty("env", out JsonElement e))
             foreach (JsonProperty p in e.EnumerateObject()) env[p.Name] = Environment.ExpandEnvironmentVariables(Versioning.Expand(p.Value.GetString() ?? string.Empty, ctx));
