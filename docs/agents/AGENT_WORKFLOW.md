@@ -55,6 +55,8 @@ the reason, and the release gate allows only skips whose reason is a known runne
 Add tests with every feature (`src\Edr.Core.Tests`), and everyday / attack command lines to `tests\data\process-corpus.json`
 for detection changes (attack samples base64-encoded so antivirus does not flag the file).
 
+**Commands (ONECMD_01, owner decision 2026-11-28).** `dev.cmd`, `dev_build.cmd` and `build.cmd` are one identical, argument-free wrapper over `build\Bootstrap.ps1` (.NET SDK check, per-user install) and the shared C# tool `build\RepoBuild` (`build\app.json`). `dev.cmd` runs `build\DevRun.ps1`; `dev_build.cmd` runs every gate through `build\ci-build.cmd --dev`; `build.cmd` checks everything first (clean, pushed, gh, notes under Unreleased, green CI, leak scan; any refusal is a red RELEASE BLOCKED banner) and then starts the Release workflow with the version `yyyy.MM.dd.HHmm`; GitHub builds, signs, tags and publishes. The workflow calls `build\ci-build.cmd` with the internal switches below.
+
 ## 3. Build gates (`build.cmd` / `dev_build.cmd`, implemented in `build\EdrBuild\`)
 1. data files (`Gates.DataFiles`) and the four projects exist; `.yar` ASCII without BOM, docs/config valid UTF-8;
 2. the C# tests pass (`src\Edr.Core.Tests`);
@@ -82,7 +84,7 @@ PATH, then the newest Windows 10/11 SDK). A configured signing that fails fails 
 workflow can be signed free by [SignPath.io](https://about.signpath.io) with a certificate issued to *SignPath Foundation*.
 SignPath signs only artifacts uploaded by a GitHub Actions run on GitHub-hosted runners, so the build runs in stages
 (`EDR_SIGN_EXTERNAL=1`; `Gates.Sign` then signs nothing and `--stage` is required):
-1. `build.cmd --skip-live --stage programs`: every gate, tests, NativeAOT, staging; copies `FreeEDR-*.exe` to
+1. `build\ci-build.cmd --skip-live --stage programs`: every gate, tests, NativeAOT, staging; copies `FreeEDR-*.exe` to
    `obj\EdrBuild\sign\programs`.
 2. upload-artifact + `signpath/github-action-submit-signing-request` (SHA-pinned, artifact configuration `programs`,
    `build\signpath\programs.xml`) -> `obj\EdrBuild\signed\programs`.
@@ -159,7 +161,7 @@ tag. The workflow:
 2. `EdrBuild --promote-changelog <v>` moves "Unreleased" under `## <v> - <date>` (idempotent) and commits it **locally**;
    the release notes (`Changelog.ReleaseBody`) put the plain-English part first and the technical part in a collapsed
    `<details>` block;
-3. `build.cmd --skip-live` (every gate, signing, `FreeEDR-Setup.exe` + `FreeEDR-Update.exe`); with SignPath configured
+3. `build\ci-build.cmd --skip-live` (every gate, signing, `FreeEDR-Setup.exe` + `FreeEDR-Update.exe`); with SignPath configured
    (`SIGNPATH_ORGANIZATION_ID` set) instead the staged build `--stage programs` -> SignPath -> `--stage package` -> SignPath ->
    `--stage finish` (§3, "Free signing with SignPath Foundation"), each SignPath request approved by the owner;
 4. `tests\Run-Tests.ps1 -SkipLive`: a FAIL, a SKIP for any reason other than `-SkipLive`, or a suite without a PASS

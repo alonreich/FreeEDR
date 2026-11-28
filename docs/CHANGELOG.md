@@ -209,6 +209,7 @@ tag and "Unreleased" is empty):
 - Behind the scenes: removed leftover code nobody used, so FreeEDR is a little smaller and easier to maintain. Nothing changes for you.
 
 ### Technical
+- Build commands: `dev.cmd`, `dev_build.cmd` and `build.cmd` are one identical argument-free wrapper over `build/Bootstrap.ps1` and the shared `build/RepoBuild` tool; `build.cmd` runs a full preflight with a red RELEASE BLOCKED banner and starts the Release workflow (no manual version input); the workflow uses `build/ci-build.cmd`.
 - Tests: network-reputation, RDAP and prompt-mask samples use documentation IPs (192.0.2.x / 198.51.100.x / 203.0.113.x, 198.18.x for the non-documentation case) instead of real public addresses; their `developer_tools/privacy-allow.txt` entries are removed.
 - Tests: neutral development folder (`C:\Dev\`) in path samples.
 - Privacy guard: `developer_tools\Privacy-Scan.ps1` (+ `privacy-allow.txt`) as build gate `Gates.PrivacyScan` and git hooks `.githooks\pre-commit` / `pre-push` (scan every pushed commit, refuse `archive/*`); the build sets `core.hooksPath`. Sanity test checks it catches samples.

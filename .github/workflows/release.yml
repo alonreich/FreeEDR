@@ -126,7 +126,7 @@ jobs:
           EDR_SIGN_METADATA: ${{ secrets.EDR_SIGN_METADATA }}
           EDR_ALLOW_UNSIGNED: ${{ vars.ALLOW_UNSIGNED_RELEASE }}
         shell: cmd
-        run: call build.cmd --skip-live
+        run: call build\ci-build.cmd --skip-live
 
       # Free code signing for open source: SignPath.io, certificate by SignPath Foundation (docs/agents/AGENT_WORKFLOW.md 3).
       # On when the repository variable SIGNPATH_ORGANIZATION_ID is set. Every signing request waits for an approver in SignPath.
@@ -136,7 +136,7 @@ jobs:
           EDR_VERSION: ${{ env.VERSION }}
           EDR_SIGN_EXTERNAL: "1"
         shell: cmd
-        run: call build.cmd --skip-live --stage programs
+        run: call build\ci-build.cmd --skip-live --stage programs
 
       - name: "SignPath 2/5: upload the programs to sign"
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
@@ -169,7 +169,7 @@ jobs:
           EDR_SIGN_EXTERNAL: "1"
           EDR_SIGN_EXPECT: SignPath Foundation
         shell: cmd
-        run: call build.cmd --skip-live --stage package
+        run: call build\ci-build.cmd --skip-live --stage package
 
       - name: "SignPath 4/5: upload the installers to sign"
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
@@ -202,7 +202,7 @@ jobs:
           EDR_SIGN_EXTERNAL: "1"
           EDR_SIGN_EXPECT: SignPath Foundation
         shell: cmd
-        run: call build.cmd --skip-live --stage finish
+        run: call build\ci-build.cmd --skip-live --stage finish
 
       - name: Remove the code-signing certificate (signing is done; the tests never see it)
         if: always()

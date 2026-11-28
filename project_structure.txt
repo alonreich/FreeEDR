@@ -102,8 +102,10 @@ WHAT FreeEDR IS
                                   SignPath Foundation (release workflow, staged build: docs\agents\AGENT_WORKFLOW.md §3)
 
   Build (development only)
-    build.cmd / dev_build.cmd     release / dev build of compiled\FreeEDR-Setup.exe (installs nothing); builds and runs
-                                  build\EdrBuild\EdrBuild.csproj
+    dev.cmd / dev_build.cmd / build.cmd   one identical argument-free wrapper -> build\Bootstrap.ps1 -> build\RepoBuild
+                                  (build\app.json). dev_build = every gate via build\ci-build.cmd --dev; build = preflight
+                                  (red RELEASE BLOCKED banner) then starts the Release workflow (GitHub builds, signs, publishes)
+    build\ci-build.cmd            internal: runs build\EdrBuild with switches (used by dev_build and the Release workflow)
     build\EdrBuild\               C# build pipeline (Gates.cs: data files, tests, NativeAOT publish, signing); writes build.log
     build\installer\FreeEDR-Setup.iss   Inno Setup script (Settings > Apps entry, runs FreeEDR-Installer.exe)
     build\env.cmd, nuget.config   keep temp files / NuGet caches in obj\

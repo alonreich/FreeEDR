@@ -1,0 +1,17 @@
+{
+  "name": "FreeEDR",
+  "orchestrator": "build/RepoBuild/RepoBuild.csproj",
+  "version": { "scheme": "calver", "files": [] },
+  "changelog": { "path": "docs/CHANGELOG.md", "pending": "Unreleased", "promote": false },
+  "checks": [],
+  "clean": [],
+  "outputDir": "compiled",
+  "build": [
+    { "title": "FreeEDR local build (all gates, tests, NativeAOT, installer)", "run": ["cmd.exe", "/d", "/c", "call", "build\\ci-build.cmd", "--dev"] }
+  ],
+  "outputs": ["compiled/*"],
+  "release": { "publish": "workflow", "workflow": "release.yml" },
+  "dev": [
+    { "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build/DevRun.ps1"] }
+  ]
+}
