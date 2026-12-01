@@ -242,7 +242,11 @@
     </Setter>
   </Style>
   <Style Selector="Border.tile:pointerover"><Setter Property="Background" Value="{DynamicResource SurfaceHiBrush}" /></Style>
-  <Style Selector="Border.tile:focus-visible"><Setter Property="BoxShadow" Value="0 0 0 2 #6CA2FF" /></Style>
+  <Style Selector="Border.tile:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource FocusRing}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="Padding" Value="11,9" />
+  </Style>
   <Style Selector="Button:focus-visible, ToggleButton:focus-visible, ToggleSwitch:focus-visible, ComboBox:focus-visible, CheckBox:focus-visible, RadioButton:focus-visible, NumericUpDown:focus-within, TextBox:focus-within, TimePicker:focus-visible">
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
@@ -346,8 +350,10 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="2,0" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="Transparent" />
@@ -360,7 +366,10 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="Padding" Value="3,1" />
-    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Cursor" Value="Help" />
   </Style>
   <Style Selector="Button.info:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -433,6 +442,12 @@
     <Setter Property="Foreground" Value="{DynamicResource Text2Brush}" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="ToggleButton.chip.view">
+    <Setter Property="Padding" Value="16,6" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="ToggleButton.chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceHiBrush}" />

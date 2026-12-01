@@ -62,12 +62,44 @@ internal sealed class NetWatch(Context ctx) : IDisposable
         }
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _ownerWanted = new();
+
+    public void WantOwner(JsonObject alert)
+    {
+        var ip = alert.Str("destIp");
+        if (ip.Length == 0 || alert.Str("owner").Length > 0 || !Lookups.IsPublicIp(ip) || _ownerWanted.Count > 200) return;
+        _ownerWanted.Enqueue(ip);
+    }
+
+    private bool _ownersCaughtUp;
+
+    private void CatchUpOwners()
+    {
+        if (_ownersCaughtUp) return;
+        _ownersCaughtUp = true;
+        try
+        {
+            var recent = new List<Rec>();
+            new EventTail(ctx.Paths.EventsFile).ReadNew(recent, null, drainAll: true);
+            foreach (var e in recent.Where(e => Ps.Eq(e.S("blade"), "realtime") && e.T("destIp")).TakeLast(100)) WantOwner(e.Obj);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ctx.Log.Warn($"Owner catch-up skipped: {e.Message}"); }
+    }
+
+    private async Task LookUpWantedOwnersAsync(CancellationToken ct)
+    {
+        CatchUpOwners();
+        for (var n = 0; n < 20 && _ownerWanted.TryDequeue(out var ip); n++)
+            if (ctx.Cfg.Network.Lookup) await OwnerOfAsync(ip, ct);
+    }
+
     private async Task CycleAsync(CancellationToken ct)
     {
         var cfg = ctx.Cfg.Network;
         var paused = ctx.State.IsPaused("edr");
         if (cfg.Update && DateTime.Now >= _nextUpdate) await UpdateListsAsync(ct);
         ReloadIfChanged();
+        await LookUpWantedOwnersAsync(ct);
         if (!cfg.Watch || paused)
         {
             Publish(cfg.Watch ? "paused" : "off");

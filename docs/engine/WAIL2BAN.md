@@ -24,9 +24,23 @@ Wail2Ban is **the only part of FreeEDR that enforces** anything. Everything else
   (only while blocking is on). A ban made while report-only is recorded with `enforce = false` ("not blocked now");
   when blocking is turned on it is blocked permanently, its record becomes `enforce = true` with a note saying so, and an
   Info event tells the user (the ban dialog says this up front).
+* **More sources (2026-12-01)**: SQL Server failed sign-ins (Application **18456**, address from `[CLIENT: ...]`,
+  unnamed event data kept as `Data0..n`) and OpenSSH Server (`OpenSSH/Operational` 4, `SignInRules.ParseSsh`: Failed
+  password / Invalid user / Accepted ...; watched only when the log exists, `Watch.Optional`, so a PC without OpenSSH logs
+  no error; installed later = watched after the next engine start) count toward the same per-address limit. A successful
+  SSH sign-in from a public address is the same *Was this you?* login alert.
+* **Success after failures** (`SignInWatch.FailuresBeforeSuccess`): an address with **3+ failures in 24 h** that then
+  signs in (4624 type 3 / 10 or SSH, also from the LAN) → **Critical** "Signed in after N wrong passwords" (`kind:
+  cracked`), once; 1-2 failures never alert.
+* **Spread-out guessing** (`SignInWatch.CheckSpray`, per account): **10+ failures from 5+ addresses within 1 h** or
+  **20+ from 10+ addresses within 24 h** → **Critical** "Password guessing against account X from N addresses" (`kind:
+  spray`, once per account per 24 h); with blocking on, every address involved is banned (normal escalation).
+* **Account lockout**: Security **4740** → **High** "Account X was locked after too many wrong passwords" (`kind: lockout`).
+* Bounded: 2,000 addresses / accounts, 500 entries each, pruned with the other housekeeping.
 * **Successful logins from the internet (W8)**: Security **4624** logon type 3 / 10 from a public, non-trusted address →
   **High** "Successful login as <user> from <ip> (public internet)" (once per address+user per 30 min), shown as
-  *Was this you?* on Home.
+  *Was this you?* on Home. Each one is also recorded in state `loginSeen` (address + minute), and the next Windows log
+  check drops its Sigma twin ("... Logon from Public IP") so the same sign-in is not reported twice.
 * **Never banned**: this PC's own addresses (refreshed every 5 minutes; exact match, W1), `0.0.0.0`,
   `255.255.255.255`, `::`, and every trusted address/network (`exclusions.json` → `wail2ban[].cidr`; Network & sign-ins ▸ Trusted).
   A trusted network must be at least /8 (IPv4) or /16 (IPv6) (`PatternRules.MinTrustV4Bits` / `MinTrustV6Bits`, QA round 13):

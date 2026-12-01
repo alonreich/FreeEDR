@@ -4,7 +4,7 @@ public sealed record ChainNode(string Kind, string Title, string Detail, string 
 
 public static class IncidentChain
 {
-    public static List<ChainNode> Build(Rec e)
+    public static List<ChainNode> Build(Rec e, string parentGuess = "")
     {
         var nodes = new List<ChainNode>();
         var blade = e.S("blade").ToLowerInvariant();
@@ -54,6 +54,10 @@ public static class IncidentChain
         var ancPids = e["ancestorPids"] is System.Text.Json.Nodes.JsonArray ap ? ap.Select(x => Ps.Str(x)).ToList() : [];
         for (var i = anc.Count - 1; i >= 0; i--)
             if (anc[i].Length > 0) Proc(anc[i], (i < ancPids.Count && ancPids[i].Length > 0 ? $"PID {ancPids[i]} · " : "") + "Started the next one");
+        if (parent.Length == 0 && anc.Count == 0 && e.T("parentPid"))
+            nodes.Add(parentGuess.Length > 0
+                ? new("process", Ps.Leaf(parentGuess), parentGuess, $"PID {e.S("parentPid")} · already closed; name taken from an earlier alert")
+                : new("process", $"Process {e.S("parentPid")}", "", "Already closed: Windows did not record its name, and FreeEDR was not running to see it"));
         if (parent.Length > 0)
             Proc(parent, ((e.T("parentPid") ? $"PID {e.S("parentPid")}" : "") + (e.T("parentResolved") ? " (found by FreeEDR)" : "")).Trim());
         if (proc.Length > 0)
@@ -97,7 +101,8 @@ public static class IncidentChain
         }
         if (Ps.Eq(e.S("blade"), "sigma") && Ps.Rx(@"RegKey:\s*([^\xA6]+)").Match(e.S("detail")) is { Success: true } rk)
             return new("registry", "Registry", rk.Groups[1].Value.Trim(), "Setting changed");
-        if (Ps.Eq(e.S("blade"), "defender") && e.T("path")) return new("file", Ps.Leaf(e.S("path")), e.S("path"), "Protected place");
+        if (Ps.Eq(e.S("blade"), "defender") && e.T("path") && !Ps.Eq(Defender.PathFrom($"Path: {e.S("path")}"), Defender.PathFrom($"Path: {e.S("process")}")))
+            return new("file", Ps.Leaf(e.S("path")), e.S("path"), e.S("kind").StartsWith("cfa", StringComparison.OrdinalIgnoreCase) ? "Protected place" : "File Defender flagged");
         return null;
     }
 

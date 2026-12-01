@@ -121,7 +121,12 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   copied is swapped for another one by a hidden program. Do not paste such text. Nothing is blocked or cleared, the text
   never leaves the PC (the alert keeps a short excerpt with passwords hidden), and password managers' private copies are
   skipped. *Trust this text from <program>* stops one kind of warning for one program.
-* **Network & sign-ins** (Wail2Ban, open doors and the network check): *Sign-ins, network & open doors* (wrong passwords
+* **Network & sign-ins** has two views at the top: **Incoming network traffic** (password guessing over Remote Desktop,
+  file sharing, SSH and SQL Server, sign-ins from the internet, accounts locked by wrong passwords, open ports; switch
+  *Block password guessers*, on by default) and **Outgoing network traffic** (connections from this PC to servers on
+  threat lists, VPN gateways; switch *Block bad servers*, off by default). An address that guessed wrong 3 or more times
+  in 24 hours and then signed in, and many addresses guessing one account (10 from 5 addresses in an hour, or 20 from
+  10 in a day), are *Act now*. Details (Wail2Ban, open doors and the network check): *Sign-ins, network & open doors* (wrong passwords
   per address, successful sign-ins from the internet, warnings like "Remote Desktop is open to other networks (port
   3389)" - *Ignore* hides it until the setup changes; *Close port ...* first explains in plain words what would stop
   working (for example reaching this PC with Remote Desktop, or other devices opening its shared folders) and, after you
@@ -301,7 +306,8 @@ switch differs from what is applied; one confirmation, one administrator prompt)
 ## 6. Settings
 Every setting has an ⓘ button: point at it, or tab to it and press Enter or Space, for a plain explanation (Esc closes
 it). Esc in the search box (or the quiet-program box) clears it; Esc never leaves Settings by itself. A **Default** link appears next to a value that differs from FreeEDR's out-of-the-box value; a value that is not
-valid is marked in red under the field and **Save** stays off until it is fixed. Settings reopens where you left it.
+valid gets a short message under the field (screen readers read it out), the save bar names the fields to fix, and
+**Save** stays off until they are fixed. Settings reopens where you left it.
 
 Settings shows only what most people need: **Just for you**, **Automatic updates** and, after you closed a port from an
 alert, **Closed ports**. Everything else is under a folded **Advanced settings** (it opens by itself while you search,
@@ -310,7 +316,7 @@ or while a change is not saved yet).
 **Just for you** (your account only, applies at once): *Notify me about* (critical / important (default) / all alerts;
 during the first 7 days only critical alerts notify), *Quiet while these run* (one chip per program: type a name and press
 Enter or **Add**, pick a running app, or take a *Running games* suggestion; ✕ removes one; spaces belong to the name,
-* matches anything; default: Fortnite), *Size* (*Comfortable (bigger)*, the default, or *Compact*), *Theme* (Same as
+* matches anything; default: Fortnite), *Size* (*Normal*, the default, *Compact* for smaller text, or *Large*), *Theme* (Same as
 Windows (default), Dark, Light) and *AI provider*. **Reset my preferences** puts all of these back to their
 defaults (it says which first) and changes nothing else.
 
@@ -371,7 +377,7 @@ who clears Event Viewer cannot erase what was already copied, and the clear itse
 cannot open it). Alerts every account can see have passwords and keys found in command lines replaced by `[hidden]`.
 
 Every pause, resume, trust, flag and settings change is recorded (engine log, Windows Application log Event ID 3000
-from source `wail2ban`, and *Everything ▸ Messages*).
+from source `wail2ban`, and *All ▸ Messages*).
 
 ## 7. Troubleshooting
 | Symptom | Fix |
@@ -385,12 +391,12 @@ from source `wail2ban`, and *Everything ▸ Messages*).
 | Setup says "The previous version was restored" or "Installation failed" | Read `C:\Program Files\FreeEDR\install.log` |
 | You cancelled Setup before a first install | Nothing was set up; Settings > Apps > FreeEDR > Uninstall removes the leftover entry and changes no setting |
 | Last scan had problems | Home ▸ Sensors & scans, or Settings ▸ Open scan log |
-| A tool update failed | Everything ▸ Messages shows why; the previous version stays in place |
+| A tool update failed | All ▸ Messages shows why; the previous version stays in place |
 | Tray icon missing | Start menu or desktop ▸ "FreeEDR". For an account created after the install the tray waits until the engine created its folder (up to a minute) |
 
 ## 8. Known limits
-* Detect-only: FreeEDR never stops, removes or blocks programs; Microsoft Defender's antivirus does removal. Wail2Ban
-  bans block network sign-ins only.
+* Monitor only by default: FreeEDR stops nothing until you switch a part to Enforce (see "Monitor or Enforce" below).
+  Microsoft Defender's antivirus still does removal. Wail2Ban bans block network sign-ins only.
 * With Remote Desktop NLA off, RDP is reachable before sign-in: Wail2Ban reports and blocks guessing, but cannot stop
   pre-authentication exploits. Keep NLA on, or limit Remote Desktop to your LAN or a VPN.
 * The network check sees TCP connections that are open at its 15-second checks and the names in Windows' DNS cache; it
@@ -410,3 +416,22 @@ from source `wail2ban`, and *Everything ▸ Messages*).
   `dllhost.exe`) or for programs in folders your account can write to weaken ransomware protection.
 * Prefer *Trust X for this rule* over all-rules trusts for Windows components.
 * Remote Desktop: keep NLA on, or limit it to your LAN / a VPN.
+
+## 10. Monitor or Enforce
+Running programs, Malware and Network & sign-ins each show **Monitor only** or **Enforce** on their page, next to Pause.
+*Switch to Enforce* (Windows asks for administrator approval) makes that part act on what it catches:
+* a program it catches is ended and its file is locked away (you can put it back);
+* a connection to an address on a threat list is blocked for every program.
+
+Only alerts marked *Act now* or *Check* are acted on, never *FYI* or *Was this you?*. Core Windows parts and FreeEDR itself
+are never stopped; a misused Windows tool such as PowerShell only has that one window ended. If Enforce would stop more
+than five things in a minute, it switches itself back to monitor only and tells you. A stopped alert shows
+*Stopped by Enforce*; **Restore and trust** puts the file back (or unblocks the address) and stops that alert coming back.
+Uninstalling keeps locked-away files in `data\enforce-quarantine\`.
+
+**Microsoft Defender > Deep audit** (Advanced settings) adds two Defender checks that only report but can make programs
+start a second later and saving into Documents slower. It is off by default.
+
+If Microsoft Defender removes FreeEDR's engine by mistake, Home says so and offers *Open Windows Security* (to restore it
+from Protection history) and *Get FreeEDR Setup* (running Setup again repairs the engine and tells Defender to leave it
+alone).

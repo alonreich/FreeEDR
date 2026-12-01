@@ -250,6 +250,7 @@ internal sealed class ExclusionStore(Context ctx)
             Save();
         }
         var summary = Summary(entry, ["image", "parent", "rule", "title", "path", "cidr", "domain", "sha256", "cve", "signer", "detail"]);
+        if (list == "defender") summary = DefenderSummary(entry);
         ctx.Audit("EXCLUDE", list, user, $"[ENTRY: {summary}]", $"Forensic Audit: Rubric '{list}' allow added by '{user}': {summary}");
         var extra = AuditExtra(new JsonObject { ["kind"] = "audit", ["action"] = "exclude", ["rubric"] = list, ["user"] = user, ["id"] = entry.Str("id") }, fields);
         ctx.Event("system", "Medium", AuditTitle("Trusted", list, summary), detail: $"Forensic Audit: trust added to {list} by {user} ({summary})", extra: extra);
@@ -271,6 +272,7 @@ internal sealed class ExclusionStore(Context ctx)
             Save();
         }
         var summary = string.Join(", ", entry.Where(kv => kv.Key is not ("id" or "added") && Ps.Truthy(kv.Value)).Select(kv => $"{kv.Key}={Ps.Str(kv.Value)}"));
+        if (list == "defender") summary = DefenderSummary(entry);
         ctx.Audit("UNEXCLUDE", list, user, $"[ID: {entry.Str("id")}] [ENTRY: {summary}]", $"Forensic Audit: Rubric '{list}' allow removed by '{user}': {summary}");
         var extra = AuditExtra(new JsonObject { ["kind"] = "audit", ["action"] = "unexclude", ["rubric"] = list, ["user"] = user, ["id"] = entry.Str("id") }, entry);
         ctx.Event("system", "Medium", AuditTitle("Untrusted", list, summary), detail: $"Forensic Audit: trust removed from {list} by {user} ({summary})", extra: extra);
@@ -278,7 +280,14 @@ internal sealed class ExclusionStore(Context ctx)
 
     private static readonly string[] EventFields = ["id", "time", "blade", "severity", "title", "process", "detail", "kind", "action", "rubric", "user"];
 
-    internal static string AuditTitle(string verb, string list, string summary) => $"{verb}: {summary} ({list})";
+    internal static string AuditTitle(string verb, string list, string summary) => list == "defender" ? $"{verb} in Defender: {summary}" : $"{verb}: {summary} ({list})";
+
+    internal static string DefenderSummary(JsonObject entry) => (entry.Str("kind").Length > 0 ? entry.Str("kind") : "asr") switch
+    {
+        "threat" => entry.Str("note").Length > 0 ? $"threat {entry.Str("note")} (ID {entry.Str("path")})" : $"threat ID {entry.Str("path")}",
+        "cfa" => $"app {entry.Str("path")} (Controlled folder access)",
+        _ => $"{entry.Str("path")} (attack rules)",
+    };
 
     internal static JsonObject AuditExtra(JsonObject extra, JsonObject fields)
     {

@@ -26,10 +26,12 @@ public sealed class EventRecord
             var t = doc.SelectSingleNode("/e:Event/e:System/e:TimeCreated/@SystemTime", ns)?.Value;
             var time = DateTime.TryParse(t, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d) ? d.ToLocalTime() : DateTime.Now;
             var r = new EventRecord { Id = id, Time = time };
+            var unnamed = 0;
             foreach (XmlElement e in doc.SelectNodes("/e:Event/e:EventData/e:Data", ns)!)
             {
                 var name = e.GetAttribute("Name");
                 if (name.Length > 0) r.Data[name] = e.InnerText;
+                else r.Data[$"Data{unnamed++}"] = e.InnerText;
             }
             foreach (XmlElement e in doc.SelectNodes("/e:Event/e:UserData/*/*", ns)!) r.Data.TryAdd(e.LocalName, e.InnerText);
             if (doc.SelectSingleNode("/e:Event/e:System/e:Channel", ns)?.InnerText is { } ch) r.Channel = ch;

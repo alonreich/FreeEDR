@@ -67,8 +67,7 @@ public class GoldenModelTests(ITestOutputHelper output)
         sec["sigma"] = sec["sigma"] with { Count = 2, Attention = 2 };
         var m = empty with { Sec = sec, Attention = 7 };
         var o = ModelBuilder.GetOverall(m, st, now);
-        Assert.Equal("attention", o.Key);
-        Assert.StartsWith("7 things need you", o.Text);
-        Assert.Contains("cards below", o.Sub);
+        Assert.Equal("ok", o.Key);
+        Assert.Contains("7 alerts to look at", o.Sub);
     }
 }

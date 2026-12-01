@@ -30,7 +30,11 @@ public sealed class Preferences
     public bool HomeMoreOpen { get => _o.Truthy("homeMoreOpen"); set { _o["homeMoreOpen"] = value; Save(); } }
     public bool AutoCve { get => _o.Truthy("autoCve"); set { _o["autoCve"] = value; Save(); } }
     public bool AutoApps { get => _o.Truthy("autoApps"); set { _o["autoApps"] = value; Save(); } }
-    public bool Compact { get => _o.Truthy("compact"); set { _o["compact"] = value; Save(); } }
+    public string Size
+    {
+        get => _o.Str("size") switch { "compact" => "compact", "large" => "large", _ => "normal" };
+        set { _o["size"] = value is "compact" or "large" ? value : "normal"; _o.Remove("compact"); Save(); }
+    }
     public bool ClearSecrets { get => _o["clearSecrets"] is not JsonValue v || !v.TryGetValue<bool>(out var b) || b; set { _o["clearSecrets"] = value; Save(); } }
 
     public IReadOnlyList<string> AutoSkip

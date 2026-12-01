@@ -12,6 +12,7 @@ internal sealed class Watchdog(Context ctx)
     public static readonly TimeSpan ScanOverdue = TimeSpan.FromHours(26);
     public static readonly TimeSpan NetworkLate = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan ResumeGap = TimeSpan.FromMinutes(2);
+    public static readonly TimeSpan NetworkGrace = TimeSpan.FromMinutes(10);
     public const string CanaryRule = "FreeEDR sensor heartbeat";
     public static readonly TimeSpan IocStale = TimeSpan.FromDays(3);
 
@@ -98,7 +99,7 @@ internal sealed class Watchdog(Context ctx)
         {
             var written = new DateTime(Interlocked.Read(ref _canaryWritten));
             var seen = new DateTime(Interlocked.Read(ref _canarySeen));
-            if (written.Ticks > 0 && now - written > CanaryLate)
+            if (written.Ticks > 0 && now - written > CanaryLate && now - _awakeSince > CanaryLate)
                 yield return new("sensor-heartbeat", "realtime", "sensor heartbeat", seen >= written,
                                  $"Sysmon did not report FreeEDR's test file written at {written:HH:mm}: the sensor, its driver or its rules were stopped, removed or changed, so new attacks may not be seen.");
             if (slow.Done)
@@ -152,7 +153,7 @@ internal sealed class Watchdog(Context ctx)
         }
         if (i.NetworkOn && now - started > TimeSpan.FromMinutes(10))
             yield return new("network-loop", "network", "network check loop", NetworkLoopOk(now, i.NetworkLastCycle, _awakeSince),
-                             $"The network threat-list check has not run since {i.NetworkLastCycle:HH:mm}.", "Medium", Tamper: false);
+                             $"The network threat-list check has not run since {i.NetworkLastCycle:HH:mm}.", "Medium", Tamper: false, Grace: NetworkGrace);
     }
 
     public void Check(Inputs i)

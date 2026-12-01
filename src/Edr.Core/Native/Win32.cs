@@ -269,6 +269,17 @@ public static partial class Win32
     [LibraryImport("user32.dll")]
     public static partial nint GetForegroundWindow();
 
+    [LibraryImport("user32.dll")]
+    private static partial uint GetSysColor(int index);
+
+    public const int ColorWindow = 5, ColorWindowText = 8, ColorHighlight = 13, ColorHighlightText = 14, ColorGrayText = 17, ColorHotLight = 26;
+
+    public static (byte R, byte G, byte B) SysColor(int index)
+    {
+        var c = GetSysColor(index);
+        return ((byte)(c & 0xFF), (byte)((c >> 8) & 0xFF), (byte)((c >> 16) & 0xFF));
+    }
+
     [LibraryImport("user32.dll", SetLastError = true)]
     private static partial nint OpenInputDesktop(uint dwFlags, [MarshalAs(UnmanagedType.Bool)] bool fInherit, uint dwDesiredAccess);
 

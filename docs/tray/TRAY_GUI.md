@@ -78,8 +78,12 @@ files it reads in [architecture/DATA_FILES.md](../architecture/DATA_FILES.md) §
   in seconds that are not whole minutes is kept exactly while not edited; dependencies (ban lengths and IPv6 block need
   *Blocking*); scan times as chips + `TimePicker`; *Check logs from the last* as words, a value set by hand kept as
   its own item; the feed has *Test* (`Controller.TestFeed`, ≤ 64 MB, 30 s) and is masked with an eye toggle when it holds
-  a key (`EdrConfig.FeedHasSecret`). Expert fields sit in an `Expander` per section ("Advanced", open state in
-  `Preferences.AdvancedOpen`, opens by itself on an error, shows how many fields are not at the default). The label column
+  a key (`EdrConfig.FeedHasSecret`). Expert fields sit in an always-visible "MORE" block per section (`Form.Advanced`, shows
+  how many fields are not at the default) inside the one *Advanced settings* expander, so there is no fold inside a fold
+  (UI audit 10). A field's error is its input's help text and a polite live region; the save bar names the fields to fix
+  (`Form.ErrorLabels`). *Theme*, *Size* and *Notify me about* are `ChoiceChip`s (radio buttons styled as chips, arrow
+  keys move) in a `ChoiceGroup` (a named Group for UI Automation). Remove chips (quiet list, never-auto-update list, scan
+  times) are named "Remove ..."; the two lists that apply at once offer *Undo*. The label column
   is one `SharedSizeGroup` for the page. The scroll position is kept in `Preferences.SettingsScroll`. After a save the page shows
   *waiting for the engine* until `status.json` `settingsLoaded` reaches the file's write time (`TrayState.SettingsActive`),
   then *active*. Sections in order: Just for you (notifications, quiet mode, theme: apply at once), Wail2Ban, Defender,
@@ -147,11 +151,22 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   (`reviewed.txt`, `MarkReviewed`, `exclusions.json`) are unchanged. Details facts with a technical word get an ⓘ (`Ui.InfoTip`,
   `Edr.Core\Glossary.ForFact`). Settings shows *Just for you*, *Automatic updates* and *Closed ports*; everything else
   is in the *Advanced settings* `Expander` (`Preferences.AdvancedOpen("settingsPage")`; opens by itself while searching or
-  with unsaved changes). *Size*: *Comfortable (bigger)* (default) wraps the window in a `LayoutTransformControl` scaled
-  1.12 (`MainWindow.ApplySize`, min size 1098 x 694) or *Compact* (1.0; `Preferences.Compact`). Tray menu: status,
+  with unsaved changes). *Size* (`Preferences.Size`): *Normal* (default, scale 1.0, min 980 x 620), *Compact*
+  (0.9) or *Large* (1.12), applied by a `LayoutTransformControl` (`MainWindow.ApplySize`, `ScaleOf`); `MainWindow.FitMinSize`
+  never sets a minimum larger than the screen's work area and uses 1.0 when Large would not fit (re-applied on
+  `Opened` and `ScalingChanged`). While the message bar shows, `MakeRoomForSnack` pads the page by its height. Trusted-app
+  switches not applied yet (`AllowedPage.HasPending`) give the Trusted tab a *Not applied* badge, a message when leaving
+  and an *Apply and close / Close without applying / Cancel* prompt on quit. `Dialogs.Choose(danger: true)` makes the
+  last choice (Cancel) the default and focused button (the broad-trust warning). After *No, it wasn't me* the message
+  says the answer and the alert's next step (`Controller.NotYouText`). Tray menu: status,
   *Open FreeEDR*, *Check this PC*, *Pause pop-ups for 1 hour* (`Notifier.PausedUntil`, held toasts come as one summary),
   *Update available* when offered, *Quit (protection keeps running)*.
-* Navigation (UI/UX round 5): a header (shield, *Detect-only*, engine heartbeat, message bell) over a tab strip
+* **Network & sign-ins views**: the page's `ListPage` takes `viewOf` (`MainWindow.DirectionOf`: VPN rows, `network`
+  trusts and `network` alerts are *out*, the rest *in*) and shows two exclusive view chips above its tabs, *Incoming
+  network traffic* / *Outgoing network traffic* (`ListPage.SetView`, `ViewChanged`); tab counts follow the view. The
+  header shows one switch for the view (`MainWindow.DirectionSwitch`): *Block password guessers* (`wail2ban.block`) or
+  *Block bad servers* (`enforce` part `network`); the module banner no longer carries an Enforce switch on this page.
+* Navigation (UI/UX round 5): a header (shield, mode pill *Monitor only* or *Enforce: ...*, engine heartbeat, message bell) over a tab strip
   (`Button.tab`, `MainWindow.Pages`): Home, **All** (key `all`, the page `activity`), one page per
   `Catalog.Modules` entry (live = `edr`, malware, sigma, intrusion = `wail2ban`, updates = `cve` + `apps`), Trusted
   (`allowed`), Settings. Module pages and All share the tabs **Open** (rows not ignored, pinned / needs-you first) /
@@ -163,7 +178,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   PIDs from a process snapshot. A resolved location refreshes the visible page; `ActionBuilder.For(..., locationOf)`
   adds *Open file location* (`explorer /select`). Updates tabs: *Security fixes*, *App updates*, *Updated*, *Hidden*, *Tools*; the
   banner shows the update queue (`Services\UpdateJobs`: one job at a time, hidden window, output captured, *Cancel* while
-  waiting, *Show what is happening*), the header *Fix all security holes*, *Update all apps* and the *Auto-install security
+  waiting, *Show what is happening*), the header *Install all fixes*, *Update all apps* and the *Auto-install security
   fixes* / *Auto-update apps* checkboxes. The page `activity` keeps its legacy keys. Legacy keys (`network`, `activity:edr`, ...) are mapped; `activity` with an
   event id opens the module page that holds it (`PageOfEvent`, also for `Row.Related`). Module pages: `ListPage.SetBanner`
   with `ModuleStatus.Of` and Pause/Resume of the module's `PauseBlade`; tabs *Open* (verdict not Info, or pinned), *Info
@@ -234,7 +249,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   stays busy until then; it never tries to end the elevated helper. After 2 minutes (`SlowAfter`; its window still
   open, or a tool download) it says it is still waiting (`Commands.Slow`); after 30 minutes it reports *Unconfirmed*.
   Results: *Unconfirmed* (no answer in time: may still be carried out, do not repeat yet), *Incomplete* (the engine
-  could not carry it out: the reason is an event in Everything ▸ Messages), *Queued* (also `Commands.User` writing
+  could not carry it out: the reason is an event in All ▸ Messages), *Queued* (also `Commands.User` writing
   `inbox\`: nothing changed yet, it runs when the engine starts); exit codes:
   [COMMANDS_AND_IPC](../engine/COMMANDS_AND_IPC.md) §2.1. `Commands.User` (resume, scan-now) shows the engine's own
   reason (`LastMessage`), e.g. why a scan did not start.
@@ -244,6 +259,28 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   the tray after a crash or hang (it must have run 60 s); "Hide the tray icon" and the installer's stop are clean exits.
 * Home shows a red banner "The FreeEDR engine is not responding" (heartbeat older than 90 s) with *Restart engine*
   (elevated helper) and *Open engine log*.
+
+* **Owner round 2026-11-30.** *Monitor / Enforce* per part (`MainWindow.EnforceSwitch` in the banners of Running programs,
+  Malware, Network & sign-ins; Enforce pill on Home tiles; `Controller.SetEnforce` = `set-config` `enforceMode`); an alert
+  Enforce acted on shows *Stopped by Enforce* and offers **Restore and trust** (`ActionKind.RestoreAndTrust`,
+  `Controller.EnforcedFor` finds the `system`/`enforced` event by `alertId`). Engine down: `TrayState.EngineProblem`
+  (`Edr.Core\EngineDiagnosis`, at most once a minute) explains a missing service / engine file / Defender quarantine and
+  offers *Open Windows Security* + *Get FreeEDR Setup* instead of *Restart engine*. Tray icon: `act` (red, `ShieldState.Alert`)
+  only for Act-now rows, `attention` (yellow) only for "Was this you?"; `App.IsQuiet` sends no toast for probably-fine,
+  ignored or trusted rows. Home's traffic light: red Act now / yellow Was this you? / green otherwise (check-only alerts are
+  "Nothing urgent"); *Show me* opens the first Act-now row (`HomePage.ShowMeTarget`), cards sort Act now, questions, rest.
+  The incident window closes itself once a choice changed the row (`IncidentWindow.CloseIfHandled`; the action bar is off
+  while a choice runs). Windows contrast themes: `App.ApplyContrast` overrides the theme brushes with `GetSysColor` colours
+  and `Palette.ApplyHighContrast`. Chain: `DetailView.ChainView` (boxes top to bottom, full path + PID, "did this" in red,
+  "touched" target) and a lineage tooltip on list rows. Keys in lists: Ctrl+F search, Enter full incident, Delete ignore.
+  Messages naming *All > Messages* get a *Show why* button (`Controller.ShowMessages`); info messages are polite live
+  regions, errors assertive. Settings > Microsoft Defender > *Deep audit* (`defenderMode` `deep`).
+
+* **Incident clarity (2026-11-30, second pass).** Shown times are `ModelBuilder.WhenOf` (the event's own time) with a
+  "read it later" note (`NoticedLate`). The chain (`DetailView.ChainView`, full path + PID per box, "did this" in red,
+  "touched" target, an exited parent as "Process <pid>, already closed" or named by `ModelBuilder.ParentGuess`) sits right
+  under the details header and is the first block of the incident Summary; Home card tooltips carry the chain as text.
+  Network facts *Connected to* / *Owner* (`RowItem.OwnerOf` = `EdrInputs.OwnerOf`, from the engine's owner cache).
 
 ## 2. Code map
 | File | Role |

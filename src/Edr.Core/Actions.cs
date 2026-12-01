@@ -8,7 +8,7 @@ public enum ActionKind
     BackToDetected, MoveToAllowed, AllowInDefender, OpenWindowsSecurity, BanIp, RemoveAllow, UpdateCve, ReadAdvisory, IgnoreCve, UpdateApp,
     UpdateAllApps, HideApp, ShowApp, UpdateAgain, UpdateTool, OpenUrl, ScanWithDefender, VirusTotal, CheckIpReputation, OpenLocation, CopyDetails, ExplainForDummies,
     TrustFolder, OpenIncident, Uninstall, UpdateAppAdmin, InstallAppFresh, OpenAppDownload, AllowProgram, AllowRoot, OpenFolder, AboutApp,
-    RemoveRiskyAllows, CloseDoor, OpenDoor,
+    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust,
 }
 
 public sealed record TrayAction(ActionKind Kind, string Label, bool Primary = false, bool Enabled = true, string? Arg = null, string Style = "");
@@ -20,7 +20,7 @@ public static class ActionBuilder
         ActionKind.Flag, ActionKind.Allow, ActionKind.AllowRule, ActionKind.AllowParent, ActionKind.AllowSigner, ActionKind.AllowParentEverywhere,
         ActionKind.AllowSubnet, ActionKind.TrustApp, ActionKind.BackToDetected, ActionKind.MoveToAllowed, ActionKind.AllowInDefender, ActionKind.BanIp,
         ActionKind.RemoveAllow, ActionKind.IgnoreCve, ActionKind.TrustFolder, ActionKind.UpdateTool, ActionKind.AllowProgram, ActionKind.AllowRoot,
-        ActionKind.RemoveRiskyAllows, ActionKind.CloseDoor, ActionKind.OpenDoor,
+        ActionKind.RemoveRiskyAllows, ActionKind.CloseDoor, ActionKind.OpenDoor, ActionKind.RestoreAndTrust,
     ];
 
     public static readonly HashSet<ActionKind> BroadAllows =
@@ -69,6 +69,7 @@ public static class ActionBuilder
         var main = new List<TrayAction>();
         TrayAction? First(params ActionKind[] kinds) => acts.FirstOrDefault(a => kinds.Contains(a.Kind) && !main.Contains(a));
         void Take(TrayAction? a) { if (a is not null && main.Count < 3 && !main.Contains(a)) main.Add(a); }
+        Take(First(ActionKind.RestoreAndTrust));
         if (First(ActionKind.ItWasMe) is { } me) { Take(me); Take(First(ActionKind.Flag)); }
         else if (First(ActionKind.CloseDoor) is { } close) { Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(close); }
         else if (First(ActionKind.TrustApp) is { } app) { Take(app); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); }
@@ -158,8 +159,8 @@ public static class ActionBuilder
                 acts.Add(new(ActionKind.MoveToAllowed, $"Trust{sfx}"));
                 break;
             case "defender":
-                acts.Add(new(ActionKind.AllowInDefender, $"Trust in Defender{sfx}", Primary: true));
-                acts.Add(new(ActionKind.OpenWindowsSecurity, "Open Windows Security"));
+                if (CanTrustInDefender(e)) acts.Add(new(ActionKind.AllowInDefender, $"Trust in Defender{sfx}", Primary: true));
+                acts.Add(new(ActionKind.OpenWindowsSecurity, "Open Windows Security", Primary: !CanTrustInDefender(e)));
                 break;
             case "ban" or "banhist":
                 if (r.Entry is null) acts.Add(new(ActionKind.BanIp, $"Ban permanently{sfx}", Primary: true, Style: "danger"));
@@ -417,7 +418,7 @@ public static class ActionBuilder
                 {
                     case "asr": return new() { ["action"] = "exclude", ["blade"] = "defender", ["kind"] = "asr", ["path"] = e.T("path") ? e.S("path") : p };
                     case "cfa": return p.Length > 0 ? new() { ["action"] = "exclude", ["blade"] = "defender", ["kind"] = "cfa", ["path"] = p } : null;
-                    case "malware": return e.T("threatId") ? new() { ["action"] = "exclude", ["blade"] = "defender", ["kind"] = "threat", ["path"] = e.S("threatId"), ["note"] = e.S("threat") } : null;
+                    case "malware": return ThreatIdOf(e) is { Length: > 0 } tid ? new() { ["action"] = "exclude", ["blade"] = "defender", ["kind"] = "threat", ["path"] = tid, ["note"] = e.S("threat") } : null;
                 }
                 break;
         }
@@ -523,4 +524,9 @@ public static class ActionBuilder
     }
 
     public static bool IsValidWingetId(string id) => id.Length is > 0 and <= 128 && Ps.Rx(@"^[a-zA-Z0-9_\-.+]+$").IsMatch(id) && !id.StartsWith('-');
+
+    public static string ThreatIdOf(Rec? e) => e is null ? "" : e.T("threatId") ? e.S("threatId") : Defender.ThreatIdFrom(e.S("detail"));
+
+    public static bool CanTrustInDefender(Rec? e) =>
+        e is null || !Defender.IsOwnAlert(e) && (!Ps.Eq(Ps.Rx("-audit$").Replace(e.S("kind"), ""), "malware") && !Ps.Eq(e.S("kind"), "own") || Ps.Eq(e.S("kind"), "malware") && ThreatIdOf(e).Length > 0);
 }

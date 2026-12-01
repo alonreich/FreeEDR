@@ -46,7 +46,7 @@ internal sealed class Uninstaller(EdrPaths paths, SetupOptions opt, SetupLog log
         log.Ok("Tray start (all accounts) and Start menu / desktop shortcuts removed");
 
         log.Step("Firewall");
-        try { log.Ok($"{Firewall.RemoveAllBans()} Wail2Ban block rules removed"); Firewall.RemoveRdpIpv6Blocks(); log.Ok($"{Firewall.RemoveAllClosedDoors()} ports closed from the dashboard opened again"); }
+        try { log.Ok($"{Firewall.RemoveAllBans()} Wail2Ban block rules removed"); Firewall.RemoveRdpIpv6Blocks(); log.Ok($"{Firewall.RemoveAllClosedDoors()} ports closed from the dashboard opened again"); log.Ok($"{Firewall.RemoveAllEnforceBlocks()} addresses blocked by Enforce unblocked"); }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { log.Warn($"Wail2Ban firewall rules: {e.Message}"); }
         if (known && baseline!["rdpShadowEnabled"] is JsonValue v && v.TryGetValue(out bool shadow) && shadow)
         {
@@ -67,6 +67,7 @@ internal sealed class Uninstaller(EdrPaths paths, SetupOptions opt, SetupLog log
         log.Step("Microsoft Defender");
         var allows = (JsonFile.ReadObject(paths.ExclusionsFile)?["defender"] as JsonArray)?.OfType<JsonObject>().Where(e => e.Str("path").Length > 0).ToList() ?? [];
         foreach (var n in Defender.Restore(baseline, managed, allows)) log.Note(n);
+        log.Note(Defender.RemoveOwnExclusions([.. (managed?["ownExclusions"] as JsonArray)?.Select(Ps.Str) ?? [], managed?.Str("engineExclusion") ?? "", .. Defender.OwnPrograms(paths)]));
 
         log.Step("Sysmon");
         var sysmonExe = Path.Combine(EdrPaths.SystemRoot, "Sysmon64.exe");
@@ -113,6 +114,9 @@ internal sealed class Uninstaller(EdrPaths paths, SetupOptions opt, SetupLog log
             try { Directory.Delete(old, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var self = Environment.ProcessPath ?? "";
         if (self.Length > 0) keep.Add(Path.GetFullPath(self));
+        var quarantined = Directory.Exists(paths.EnforceQuarantineDir) ? Directory.GetFiles(paths.EnforceQuarantineDir).Select(Path.GetFullPath).ToList() : [];
+        foreach (var q in quarantined) keep.Add(q);
+        if (quarantined.Count > 0) log.Warn($"{quarantined.Count / 2} files FreeEDR's Enforce mode locked away are kept in {paths.EnforceQuarantineDir} (admin only). Delete that folder once you are sure you do not need them.");
         if (Directory.Exists(paths.Root))
         {
             foreach (var entry in new DirectoryInfo(paths.Root).GetFileSystemInfos())

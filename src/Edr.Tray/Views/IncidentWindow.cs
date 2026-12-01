@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Edr.Core;
+using Edr.Tray.Services;
 
 namespace Edr.Tray.Views;
 
@@ -67,7 +68,8 @@ public sealed class IncidentWindow : Window
         if (_row.Muted) Pill(Ui.Pill("Ignored", Palette.Muted));
         foreach (var by in _row.SeenBy.DefaultIfEmpty(Catalog.Module(e.S("blade")).Name)) Pill(Ui.Pill(by, Palette.Accent));
         var count = _row.Group.Count + _row.Related.Count;
-        var when = Ui.When(e.S("time")) + (count > 1 ? $"  ·  seen {count} times" : "");
+        var when = Ui.When(ModelBuilder.WhenOf(e)) + (count > 1 ? $"  ·  seen {count} times" : "") +
+                   (ModelBuilder.NoticedLate(e) is { Length: > 0 } late ? $"  ·  {late}" : "");
         var title = _row.PlainTitle.Length > 0 ? _row.PlainTitle : e.S("title");
         var body = Ui.Stack(4, pills, Ui.T(title, "h1"), Ui.T(when, "muted"));
         if (_row.VerdictWhy.Length > 0) body.Children.Add(Ui.T(_row.VerdictWhy, "sub"));
@@ -80,19 +82,33 @@ public sealed class IncidentWindow : Window
     private Control Summary(Rec e)
     {
         var (what, todo) = Hints.For(e);
-        var (now, future) = Plain.Outcome(e);
+        var (now, future) = _c.EnforcedFor(e.S("id")) is { } done ? (done.S("detail"), "") : Plain.Outcome(e);
         var s = new StackPanel { Spacing = 10 };
         s.Children.Add(Block("", "What happened", what.Length > 0 ? what : ModelBuilder.Short(e.S("detail"), 300)));
-        var who = new RowItem(_row).Subtitle;
-        if (who.Length > 0) s.Children.Add(Block("", "Who did it", who));
+        if (ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
+            s.Children.Add(Ui.Card(Ui.Stack(8, Ui.Row(8, Ui.Icon("\uE8B7", 15, Palette.Accent), Ui.T("Who did it (top to bottom, full paths)", "h3")),
+                DetailView.ChainView(lineage, e, _c.ParentNameOf(e)))));
+        else if (new RowItem(_row).Subtitle is { Length: > 0 } who) s.Children.Add(Block("", "Who did it", who));
         s.Children.Add(Block("", "What it tried to do", Plain.Goal(e)));
         s.Children.Add(Block("", "Did it work?", future.Length > 0 ? $"{now}\n{future}" : now, Palette.Warn));
         if (todo.Length > 0) s.Children.Add(Block("", "What to do", todo, Palette.Ok));
 
-        var wrap = ActionBar.Build(_c, _c.ActionsFor([_row]), [_row]);
+        var wrap = ActionBar.Build(_c, _c.ActionsFor([_row]), [_row], after: _ => CloseIfHandled().Observe());
         s.Children.Add(Ui.Card(Ui.Stack(8, Ui.T("YOUR CHOICES", "label"), wrap,
             Ui.T($"\"Help me decide\" sends the whole story of this alert to {ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name} (your names and secrets hidden).", "muted").Also(t => t.TextWrapping = TextWrapping.Wrap))));
         return s;
+    }
+
+    private async Task CloseIfHandled()
+    {
+        var id = _row.Ev?.S("id") ?? "";
+        for (var i = 0; i < 4 && IsVisible; i++)
+        {
+            await Task.Delay(i == 0 ? 300 : 1500);
+            await _c.State.RefreshAsync();
+            var now = _c.RowOfEvent(id);
+            if (now is null || now.Muted != _row.Muted || now.List != _row.List || now.Sec != _row.Sec) { Close(); return; }
+        }
     }
 
     private static IBrush ColorOf(string kind) => kind switch
@@ -107,16 +123,17 @@ public sealed class IncidentWindow : Window
         "goal" => "", "outcome" => "", "action" => "", _ => "",
     };
 
-    private static Control Chain(Rec e)
+    private Control Chain(Rec e)
     {
-        var nodes = IncidentChain.Build(e);
+        var nodes = IncidentChain.Build(e, _c.ParentNameOf(e));
         var s = new StackPanel { Spacing = 0, HorizontalAlignment = HorizontalAlignment.Left, MaxWidth = 760 };
         s.Children.Add(Ui.T("Read from top to bottom: each box led to the next one.", "muted").Also(t => t.Margin = new Thickness(0, 0, 0, 10)));
+        var did = nodes.FindLastIndex(n => n.Kind == "process");
         for (var i = 0; i < nodes.Count; i++)
         {
             var n = nodes[i];
-            var color = ColorOf(n.Kind);
-            var text = Ui.Stack(3, Ui.T(n.Title, "h3"));
+            var color = i == did ? Palette.Danger : ColorOf(n.Kind);
+            var text = Ui.Stack(3, i == did ? Ui.Row(8, Ui.T(n.Title, "h3", null, Palette.Danger), Ui.Pill("did this", Palette.Danger)) : Ui.T(n.Title, "h3"));
             if (n.Detail.Length > 0) text.Children.Add(new SelectableTextBlock { Text = n.Detail, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Text2 });
             if (n.Note.Length > 0) text.Children.Add(new SelectableTextBlock { Text = n.Note, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Foreground = Palette.Muted });
             var icon = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Background = Palette.Tint(color, 0x30), VerticalAlignment = VerticalAlignment.Top, Child = Ui.Icon(IconOf(n.Kind), 15, color).Also(x => x.HorizontalAlignment = HorizontalAlignment.Center) };
@@ -179,8 +196,15 @@ public sealed class IncidentWindow : Window
         foreach (var x in near)
         {
             var self = x.S("id") == e.S("id");
-            var line = Ui.Row(8, Ui.T(Ps.ToDate(x.S("time"))?.ToString("HH:mm:ss") ?? x.S("time"), "muted"), Ui.ModuleTag(x.S("blade")),
-                Ui.T(Plain.Title(x), self ? "h3" : "sub"), Ui.T(Ps.Leaf(x.S("process")), "muted"));
+            var lead = Ui.Row(8, Ui.T(Ps.ToDate(x.S("time"))?.ToString("HH:mm:ss") ?? x.S("time"), "muted"), Ui.ModuleTag(x.S("blade")));
+            lead.VerticalAlignment = VerticalAlignment.Top;
+            lead.Margin = new Thickness(0, 0, 8, 0);
+            var what = Ui.T(Plain.Title(x) + (x.T("process") ? "   ·   " + Ps.Leaf(x.S("process")) : ""), self ? "h3" : "sub");
+            what.TextWrapping = TextWrapping.Wrap;
+            var line = new DockPanel();
+            DockPanel.SetDock(lead, Dock.Left);
+            line.Children.Add(lead);
+            line.Children.Add(what);
             s.Children.Add(new Border { Padding = new Thickness(6, 3), CornerRadius = new CornerRadius(6), Background = self ? Palette.Tint(Palette.Accent, 0x30) : null, Child = line });
         }
         return s;

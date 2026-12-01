@@ -9,7 +9,7 @@ public static class RequestSummary
     public const int MaxLines = 20;
     public const int MaxChars = 6000;
 
-    public sealed record Lookup(EdrConfig? Config, Func<string, JsonObject?>? FindAllow, Func<string, JsonObject?>? FindVerdict);
+    public sealed record Lookup(EdrConfig? Config, Func<string, JsonObject?>? FindAllow, Func<string, JsonObject?>? FindVerdict, Func<string, JsonObject?>? FindQuarantine = null);
 
     public sealed record Summary(string Text, bool Complete, int Lines);
 
@@ -20,7 +20,8 @@ public static class RequestSummary
         return new Lookup(
             EdrConfig.Load(paths.ConfigFile),
             id => FindIn(excl, id),
-            id => blocks?.Objects("items").FirstOrDefault(e => e.Str("id") == id));
+            id => blocks?.Objects("items").FirstOrDefault(e => e.Str("id") == id),
+            id => Enforcement.IsQuarantineId(id) ? JsonFile.ReadObject(Path.Combine(paths.EnforceQuarantineDir, id + ".json")) : null);
     }
 
     private static JsonObject? FindIn(JsonObject? excl, string id)
@@ -51,7 +52,7 @@ public static class RequestSummary
     public static bool Weakens(JsonObject cmd) => cmd.Str("action") switch
     {
         "batch" => cmd.Objects("ops").Any(Weakens),
-        "pause" or "exclude" or "unblock" or "unban" or "set-config" or "restore-defaults" or "update-tool" or "forensics" or "open-door" => true,
+        "pause" or "exclude" or "unblock" or "unban" or "set-config" or "restore-defaults" or "update-tool" or "forensics" or "open-door" or "restore" => true,
         _ => false,
     };
 
@@ -106,6 +107,9 @@ public static class RequestSummary
             "open-door" => $"Open port {c.Int("port")} ({Clean(Doors.ServiceOf(c.Int("port")))}) again: remove FreeEDR's Windows Firewall rule that closes it",
             UpdateStage.Action => $"Install FreeEDR {Clean(c.Str("tag"))} ({Clean(c.Str("asset"))}, SHA256 {Clean(c.Str("sha256"))}): it is copied to an administrator-only folder and checked again before Setup starts",
             "forensics" => "Start Velociraptor (forensics console as administrator on 127.0.0.1:8889) with a new one-time password",
+            "restore" => c.Str("ip").Length > 0 ? $"Unblock {Clean(c.Str("ip"))}: remove the outbound block Enforce added"
+                : lookup?.FindQuarantine?.Invoke(c.Str("id")) is { } q ? $"Put back {Clean(q.Str("path"))} (locked away by Enforce; SHA256 {Clean(q.Str("sha256"))})"
+                : $"Put back quarantined item {Clean(c.Str("id"))} where it was",
             _ => $"{Clean(a)}: {Fields(c)}",
         };
     }
@@ -131,6 +135,13 @@ public static class RequestSummary
             if (va is JsonObject oa && vb is JsonObject ob) { Diff(prefix + k + ".", oa, ob, lines); continue; }
             var sa = JsonFile.ToText(va, indented: false);
             var sb = JsonFile.ToText(vb, indented: false);
+            if (prefix == "enforceMode." && sa != sb)
+            {
+                lines.Add(Ps.Truthy(vb)
+                    ? $"ENFORCE {EnforceConfig.PartName(k)}: FreeEDR ends programs it catches and locks their files away (restorable)"
+                    : $"Monitor only {EnforceConfig.PartName(k)}: FreeEDR only detects and reports");
+                continue;
+            }
             if (sa != sb) lines.Add($"Setting {Clean(prefix + k)}: {Clean(sa)} → {Clean(sb)}");
         }
     }

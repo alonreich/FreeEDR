@@ -5,7 +5,7 @@ public static class Glossary
     public static readonly IReadOnlyDictionary<string, string> Terms = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["PID"] = "Process ID: the number Windows gives a running program. The same program started twice gets two different numbers.",
-        ["Port"] = "A numbered door a program listens on for network connections. Example: Remote Desktop uses door 3389.",
+        ["Port"] = "A numbered entry point a program listens on for network connections. Example: Remote Desktop uses port 3389.",
         ["CVE"] = "A public ID for a known security hole in a program, like CVE-2024-1234. Updating the program usually closes it.",
         ["Hash"] = "A fingerprint of a file (SHA256). Two files with the same fingerprint are the same file, byte for byte.",
         ["IP address"] = "The number that identifies a computer on a network, like a phone number. \"Private\" means inside your home or office network.",
@@ -21,7 +21,7 @@ public static class Glossary
     private static readonly (string Fact, string Term)[] FactTerms =
     [
         ("Running now", "PID"), ("SHA256", "Hash"), ("Address", "IP address"), ("Network", "IP address"), ("Gateway", "IP address"),
-        ("Vulnerability", "CVE"), ("Known holes", "CVE"), ("winget id", "winget"), ("Program path", "Path"), ("Parent path", "Path"),
+        ("Vulnerability", "CVE"), ("Known problems", "CVE"), ("winget id", "winget"), ("Program path", "Path"), ("Parent path", "Path"),
         ("Program", "Path"), ("Folder", "Path"), ("Started by", "Parent"), ("Sigma rule ID", "Sigma rule"), ("Python program", "Python"),
         ("Score", "Score"), ("Event time", "Event time"), ("Port", "Port"),
     ];

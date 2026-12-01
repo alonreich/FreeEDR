@@ -40,11 +40,21 @@ public sealed class ListPage : UserControl
     private bool _updating;
     private bool _syncing;
 
-    public ListPage(Controller c, string title, string subtitle, ListTab[] tabs, (string Key, string Label)[]? filters = null, bool showTags = false)
+    private readonly Func<Row, string>? _viewOf;
+
+    public bool HasViews => _viewOf is not null;
+
+    public string View => _viewOf is not null && _activeFilters.Count > 0 ? _activeFilters.First() : "";
+
+    public event Action? ViewChanged;
+
+    public ListPage(Controller c, string title, string subtitle, ListTab[] tabs, (string Key, string Label)[]? filters = null, bool showTags = false, Func<Row, string>? viewOf = null)
     {
         _c = c;
         _tabs = tabs;
         _filters = filters ?? [];
+        _viewOf = viewOf;
+        if (_viewOf is not null && _filters.Length > 0) _activeFilters.Add(_filters[0].Key);
         _detail = new DetailView(c);
         _list.ItemTemplate = new FuncDataTemplate<RowItem>((_, _) => new RowView(showTags));
         _list.ContainerPrepared += (_, e) =>
@@ -69,7 +79,7 @@ public sealed class ListPage : UserControl
         header.Children.Add(_headerExtra);
 
         var toolbar = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Margin = new Thickness(0, 4, 0, 0) };
-        toolbar.Children.Add(Ui.Stack(10, _tabBar, _filterBar));
+        toolbar.Children.Add(_viewOf is not null ? Ui.Stack(10, _filterBar, _tabBar) : Ui.Stack(10, _tabBar, _filterBar));
         var searchBox = Ui.Row(6, _search, _clearSearch);
         Avalonia.Automation.AutomationProperties.SetName(_clearSearch, "Clear search");
         searchBox.VerticalAlignment = VerticalAlignment.Top;
@@ -101,6 +111,31 @@ public sealed class ListPage : UserControl
         Content = root;
         CreateChips();
         SyncBars();
+        ToolTip.SetTip(_search, "Ctrl+F. In the list: Enter opens the full incident, Delete ignores the selected alert.");
+        AddHandler(KeyDownEvent, OnKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
+    }
+
+    private void OnKey(object? sender, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key == Avalonia.Input.Key.F && e.KeyModifiers == Avalonia.Input.KeyModifiers.Control && _search.IsVisible)
+        {
+            _search.Focus();
+            _search.SelectAll();
+            e.Handled = true;
+            return;
+        }
+        if (e.KeyModifiers != Avalonia.Input.KeyModifiers.None || !_list.IsKeyboardFocusWithin) return;
+        var sel = Selected();
+        if (e.Key == Avalonia.Input.Key.Enter && sel is { Count: 1 } && sel[0].Ev is not null)
+        {
+            _c.IncidentRequested?.Invoke(sel[0]);
+            e.Handled = true;
+        }
+        else if (e.Key == Avalonia.Input.Key.Delete && sel.Count > 0 && _c.ActionsFor(sel).FirstOrDefault(a => a.Kind == ActionKind.MarkReviewed) is { } ignore)
+        {
+            _c.Run(ignore, sel).Observe();
+            e.Handled = true;
+        }
     }
 
     private readonly ContentControl _banner = new();
@@ -133,6 +168,24 @@ public sealed class ListPage : UserControl
             _tabBar.Children.Add(chip);
         }
         if (_filters.Length == 0) return;
+        if (_viewOf is not null)
+        {
+            foreach (var (k, label) in _filters)
+            {
+                var key = k;
+                var chip = new ChoiceChip(label);
+                chip.Classes.Add("view");
+                chip.IsCheckedChanged += (_, _) =>
+                {
+                    if (_syncing || chip.IsChecked != true || View == key) return;
+                    SetView(key);
+                };
+                _filterChips.Add(chip);
+                _filterBar.Children.Add(chip);
+            }
+            Avalonia.Automation.AutomationProperties.SetName(_filterBar, "Direction");
+            return;
+        }
         var all = Ui.Chip("All parts", true, on =>
         {
             if (_syncing) return;
@@ -165,7 +218,7 @@ public sealed class ListPage : UserControl
             for (var i = 0; i < _tabs.Length; i++)
             {
                 var counted = _tabs[i].Custom is null && (i == 0 || _tabs[i].Counted);
-                var open = counted ? _tabs[i].Rows().Where(r => !r.Muted).ToList() : [];
+                var open = counted ? _tabs[i].Rows().Where(r => !r.Muted && InView(r)).ToList() : [];
                 var count = _tabs[i].CountIf is { } want ? open.Count(want) : open.Count;
                 var label = count > 0 ? $"{_tabs[i].Label}  {count}" : _tabs[i].Label;
                 if (!Equals(_tabChips[i].Content, label)) _tabChips[i].Content = label;
@@ -173,14 +226,28 @@ public sealed class ListPage : UserControl
                 if (!Equals(ToolTip.GetTip(_tabChips[i]), tip)) ToolTip.SetTip(_tabChips[i], tip);
                 if (_tabChips[i].IsChecked != (i == _tab)) _tabChips[i].IsChecked = i == _tab;
             }
-            _filterBar.IsVisible = _filters.Length > 0 && _tabs[_tab].Custom is null;
-            if (_filterChips.Count > 0)
+            _filterBar.IsVisible = _filters.Length > 0 && (_viewOf is not null || _tabs[_tab].Custom is null);
+            if (_viewOf is not null)
+                for (var i = 0; i < _filters.Length; i++) _filterChips[i].IsChecked = _activeFilters.Contains(_filters[i].Key);
+            else if (_filterChips.Count > 0)
             {
                 _filterChips[0].IsChecked = _activeFilters.Count == 0;
                 for (var i = 0; i < _filters.Length; i++) _filterChips[i + 1].IsChecked = _activeFilters.Contains(_filters[i].Key);
             }
         }
         finally { _syncing = false; }
+    }
+
+    private bool InView(Row r) => _viewOf is null || _activeFilters.Count == 0 || _activeFilters.Contains(_viewOf(r));
+
+    public void SetView(string key)
+    {
+        if (_viewOf is null || !_filters.Any(f => f.Key == key)) return;
+        _activeFilters.Clear();
+        _activeFilters.Add(key);
+        SyncBars();
+        Fill();
+        ViewChanged?.Invoke();
     }
 
     private IReadOnlyList<Row> Selected() => _list.SelectedItems?.OfType<RowItem>().Select(i => i.Row).ToList() ?? [];
@@ -198,8 +265,9 @@ public sealed class ListPage : UserControl
     public void SelectAnywhere(string key)
     {
         for (var i = 0; i < _tabs.Length; i++)
-            if (_tabs[i].Custom is null && _tabs[i].Rows().Any(r => r.Key == key || r.Group.Any(g => g.S("id") == key) || r.Related.Any(g => g.S("id") == key)))
+            if (_tabs[i].Custom is null && _tabs[i].Rows().FirstOrDefault(r => r.Key == key || r.Group.Any(g => g.S("id") == key) || r.Related.Any(g => g.S("id") == key)) is { } hit)
             {
+                if (_viewOf is not null && !InView(hit)) { _activeFilters.Clear(); _activeFilters.Add(_viewOf(hit)); ViewChanged?.Invoke(); }
                 Select(key, i);
                 return;
             }
@@ -236,15 +304,15 @@ public sealed class ListPage : UserControl
         }
         _customTab = -1;
         var q = _search.Text?.Trim() ?? "";
-        var rows = t.Rows().Where(r => (_activeFilters.Count == 0 || _activeFilters.Contains(r.Sec)) &&
+        var rows = t.Rows().Where(r => (_activeFilters.Count == 0 || _activeFilters.Contains(_viewOf is null ? r.Sec : _viewOf(r))) &&
                                        (q.Length == 0 || Matches(r, q))).Select(r => new RowItem(r)).ToList();
-        var narrowed = q.Length > 0 || _activeFilters.Count > 0;
+        var narrowed = q.Length > 0 || (_viewOf is null && _activeFilters.Count > 0);
         _empty.Text = narrowed
-            ? q.Length > 0 ? $"No row in this tab matches \"{q}\"." + (_activeFilters.Count > 0 ? " Part filters are on too." : "") : "No row in this tab matches the part filters."
+            ? q.Length > 0 ? $"No row in this tab matches \"{q}\"." + (_viewOf is null && _activeFilters.Count > 0 ? " Part filters are on too." : "") : "No row in this tab matches the part filters."
             : t.EmptyNow?.Invoke() ?? t.Empty;
         _clearEmpty.IsVisible = narrowed;
         _emptyBox.IsVisible = rows.Count == 0;
-        var tabKey = _tab + (Palette.IsLight ? "L" : "D") + "\n";
+        var tabKey = _tab + View + (Palette.IsLight ? "L" : "D") + "\n";
         var sig = tabKey + string.Join("\n", rows.Select(Signature));
         if (sig == _rowsSig && _selectKey is null)
         {
@@ -297,7 +365,7 @@ public sealed class ListPage : UserControl
     private void ClearSearch()
     {
         _search.Text = "";
-        if (_activeFilters.Count > 0) { _activeFilters.Clear(); SyncBars(); }
+        if (_viewOf is null && _activeFilters.Count > 0) { _activeFilters.Clear(); SyncBars(); }
         Fill();
         _search.Focus();
     }

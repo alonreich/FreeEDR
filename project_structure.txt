@@ -6,8 +6,9 @@ apply.
 
 WHAT FreeEDR IS
   Free single-PC EDR + Wail2Ban for Windows 10/11 x64, built from free tools (Sysmon, YARA, Hayabusa/Sigma,
-  OSV-Scanner, Velociraptor, Microsoft Defender). DETECT-ONLY: it detects, explains and logs; it never stops, deletes or
-  quarantines anything. The only parts that enforce are Wail2Ban (inbound firewall bans of addresses that keep failing to
+  OSV-Scanner, Velociraptor, Microsoft Defender). MONITOR-ONLY BY DEFAULT: it detects, explains and logs. A part the user
+  switches to Enforce (Running programs, Malware, Network & sign-ins; owner decision 2026-11-30) ends what it catches and
+  locks the file away (restorable). Also enforcing: Wail2Ban (inbound firewall bans of addresses that keep failing to
   sign in; can be switched to report-only) and ports the user closes from an open-port alert. C# 14 / .NET 10, every program NativeAOT (no runtime to install):
     - FreeEDR-Engine.exe     Windows service "FreeEDR" (LocalSystem): detection, Wail2Ban, scans, health
     - FreeEDR-Tray.exe       Avalonia dashboard + tray icon, unelevated, one per signed-in account
@@ -175,8 +176,9 @@ WHAT FreeEDR IS
 
 5. KEY INVARIANTS (short form; details in the routed docs)
 ----------------------------------------------------------
-  - Detect-only: no FreeEDR code stops a process, deletes or quarantines a file. Wail2Ban bans are the one automatic
-    enforcement; the only other one is a port the user closes from an open-port alert (`close-door`, after a warning).
+  - Monitor-only by default: only `Edr.Engine\Enforce.cs` may stop a process or lock a file away, and only for a part the
+    user switched to Enforce (`enforceMode`), never core Windows / FreeEDR / Microsoft-signed Windows files. Other
+    enforcement: Wail2Ban bans and ports the user closes from an open-port alert (`close-door`, after a warning).
   - The engine (SYSTEM) must never stop: every step inside Engine.Safely; the service restarts itself on failure.
   - The tray is unelevated: reads the install folder, writes only user\<SID>\ and inbox\ (and its own notification
     registration under HKCU). Every weakening change goes UAC -> FreeEDR-Control.exe -> control\ -> PatternRules

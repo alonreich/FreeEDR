@@ -53,10 +53,11 @@ Test 'Engine heartbeat is fresh (under 60 s)' {
     Assert-True ($age -lt 60) "heartbeat is $([int]$age) s old - engine down? see $Root\data\engine.log"
 }
 
-Test 'Detect-only and Wail2Ban mode are reported' {
+Test 'Monitor / Enforce and Wail2Ban mode are reported' {
     Need-CSharp
     $st = Read-Status
-    Assert-Equal 'detect-only' $st.mode 'status.mode'
+    $enforced = $st.enforceMode -and ($st.enforceMode.realtime -or $st.enforceMode.malware -or $st.enforceMode.network)
+    Assert-Equal $(if ($enforced) { 'enforce' } else { 'detect-only' }) $st.mode 'status.mode'
     Assert-True ($null -ne $st.wail2ban.block) 'status.wail2ban.block missing'
 }
 

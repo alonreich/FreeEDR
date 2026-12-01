@@ -1,9 +1,9 @@
 {
   "now": "2026-11-02T23:41:02",
   "overall": {
-    "key": "attention",
-    "text": "Please confirm 3 items: was this you?",
-    "sub": "Logins from the internet, cleared logs or account changes. Answer \"Yes, it was me\" or \"No, it wasn't me\" for each one."
+    "key": "act",
+    "text": "Act now: 4 things",
+    "sub": "Open FreeEDR: each card says in plain words what happened and what to do."
   },
   "attention": 7,
   "pinned": 3,
@@ -23,7 +23,7 @@
             "cols": [
               "● Critical",
               "2026-11-01 10:11:00",
-              "YARA file scan",
+              "Malware (YARA file scan)",
               "YARA match: Ransom_Note",
               "r.exe",
               ""
@@ -40,7 +40,7 @@
             "cols": [
               "● Critical",
               "2026-11-01 10:09:00",
-              "Malware hash (IOC)",
+              "Malware (known-malware fingerprint)",
               "Known malware: Mimi",
               "m.exe",
               ""

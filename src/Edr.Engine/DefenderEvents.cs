@@ -22,8 +22,10 @@ internal sealed class DefenderEvents(Context ctx)
                 if (Detection.DefenderExcluded(ctx.Excl["defender"], threatId)) return;
                 var sevName = r["Severity Name"];
                 var sev = Ps.Match(sevName, "Severe") ? "Critical" : Ps.Match(sevName, "High") ? "High" : "Medium";
-                ctx.Event("defender", sev, $"Defender detected malware: {r["Threat Name"]}", proc, path,
-                          new() { ["kind"] = "malware", ["threat"] = r["Threat Name"], ["threatId"] = threatId });
+                var target = Defender.PathFrom($"Path: {path}");
+                var own = Defender.IsOwnProgram(target, ctx.Paths.Root) || (target.Length == 0 && Defender.IsOwnProgram(proc, ctx.Paths.Root));
+                ctx.Event("defender", own ? "Medium" : sev, own ? $"Defender flagged FreeEDR's own program: {r["Threat Name"]}" : $"Defender detected malware: {r["Threat Name"]}", proc, path,
+                          new() { ["kind"] = own ? "own" : "malware", ["threat"] = r["Threat Name"], ["threatId"] = threatId, ["path"] = target });
                 var seen = ctx.State.Seen("defSeen");
                 seen.Add($"{r["Threat Name"]}|{r.Time:yyyy-MM-dd HH:mm}");
                 ctx.State.SetSeen("defSeen", seen, 2000);

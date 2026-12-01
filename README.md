@@ -169,6 +169,6 @@ installs anything. Optional code signing: see [docs/agents/AGENT_WORKFLOW.md](do
 
 ## ⚠️ Known limits
 
-Detect-only (removal is left to Microsoft Defender) · Python-only CVE scan · x64 only · unsigned unless a code-signing
+Monitor-only unless you switch a part to Enforce (removal is otherwise left to Microsoft Defender) · Python-only CVE scan · x64 only · unsigned unless a code-signing
 certificate is configured for the build (SmartScreen may warn) · every account on the PC can see all alerts. Full list:
 [user guide §8](docs/user/USER_GUIDE.md#8-known-limits).

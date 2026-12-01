@@ -20,21 +20,21 @@ public static class Catalog
 
     public static readonly Dictionary<string, string> BladeNames = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["edr"] = "EDR (real-time, YARA, IOC, Sigma, CVE)",
-        ["malware"] = "Anti-Malware (IOC & YARA)",
-        ["realtime"] = "Real-time (Sysmon)",
-        ["ioc"] = "Malware hash (IOC)",
-        ["yara"] = "YARA file scan",
-        ["sigma"] = "Event-log scan (Sigma)",
-        ["defender"] = "Microsoft Defender",
+        ["edr"] = "All detection",
+        ["malware"] = "Malware",
+        ["realtime"] = "Running programs (Sysmon)",
+        ["ioc"] = "Malware (known-malware fingerprint)",
+        ["yara"] = "Malware (YARA file scan)",
+        ["sigma"] = "Windows log check (Sigma)",
+        ["defender"] = "Malware (Microsoft Defender)",
         ["wail2ban"] = "Network & sign-ins (sign-ins and the password-guessing guard)",
-        ["sweep"] = "Start-up check (what was already on the PC)",
-        ["exposure"] = "Network & sign-ins (open network doors)",
+        ["sweep"] = "Malware (start-up check)",
+        ["exposure"] = "Network & sign-ins (open network ports)",
         ["network"] = "Network & sign-ins (network reputation and VPN gateways)",
         ["clipboard"] = "Running programs (copied text)",
-        ["cve"] = "Vulnerability (CVE)",
-        ["patch"] = "App updates (winget)",
-        ["system"] = "EDR health",
+        ["cve"] = "Updates (security fixes)",
+        ["patch"] = "Updates (app updates, winget)",
+        ["system"] = "FreeEDR health",
     };
 
     public sealed record ModuleInfo(string Name, string Method);
@@ -44,19 +44,19 @@ public static class Catalog
     public static readonly ModuleTab[] Modules =
     [
         new("live", "Running programs", "realtime", ["edr"],
-            "Watches what programs do the moment they do it: programs starting other programs, start-up entries, password-theft attempts, risky Windows tools, and dangerous commands or swapped crypto addresses on your clipboard.",
+            "Watches what programs do the moment they do it.",
             "Sysmon real-time rules, clipboard check"),
         new("malware", "Malware", "malware", ["malware"],
-            "Checks programs against known-malware fingerprints and YARA patterns, shows what Microsoft Defender found, and what the start-up check found already on this PC.",
+            "Checks programs for known malware, and shows what Microsoft Defender found.",
             "Malware fingerprints (IOC), YARA, Microsoft Defender, start-up check"),
         new("sigma", "Windows log check", "sigma", ["sigma"],
-            "Twice a day, reads the Windows event logs with thousands of community (Sigma) rules to find what already happened, even before FreeEDR was installed.",
+            "Reads the Windows logs twice a day for signs of past attacks.",
             "Sigma rules (Hayabusa) over the Windows event logs"),
         new("intrusion", "Network & sign-ins", "wail2ban", ["wail2ban"],
-            "Watches sign-ins from other computers and the internet, blocks addresses that keep guessing passwords, warns about doors left open to the internet, about connections to known-malicious addresses and domains, and shows which VPN gateway (and its owner) this PC tunnels to.",
+            "Sign-ins, password guessing, open ports and risky connections.",
             "Failed and successful network sign-ins, bans, open ports, threat-list check of connections and DNS, VPN / IPsec gateways"),
         new("updates", "Updates", "cve", ["cve", "apps"],
-            "Security holes with a ready fix (CVE) and optional app updates you can install with one click.",
+            "Security fixes and optional app updates.",
             "OSV vulnerability scan (Python), winget app updates, FreeEDR's own tools"),
     ];
 
@@ -71,11 +71,11 @@ public static class Catalog
         "defender" => new("Defender", "Microsoft Defender detection, reported by FreeEDR"),
         "sigma" => new("Windows log check", "Sigma rule (Hayabusa) over the Windows event logs"),
         "wail2ban" => new("Network & sign-ins", "failed and remote sign-ins"),
-        "exposure" => new("Network & sign-ins", "check of doors open to the network"),
+        "exposure" => new("Network & sign-ins", "check of ports open to the network"),
         "network" => new("Network & sign-ins", "threat-list check of network connections, DNS names and VPN gateways"),
         "clipboard" => new("Running programs", "check of copied text (clipboard)"),
-        "cve" => new("Vulnerabilities", "OSV-Scanner, packages with a known fix"),
-        "patch" => new("App updates", "winget"),
+        "cve" => new("Updates", "security fix check (OSV-Scanner, packages with a known fix)"),
+        "patch" => new("Updates", "app updates (winget)"),
         "system" => new("FreeEDR", "engine health and your own actions"),
         var b => new(b.Length > 0 ? b : "FreeEDR", ""),
     };
@@ -114,7 +114,7 @@ public static class Catalog
     public const int MaxChain = 8;
 
     public static readonly (string Blade, string Label)[] PauseLabels =
-        [("realtime", "Running programs"), ("malware", "Malware checks"), ("sigma", "Sigma event-log scan"), ("cve", "Updates scan")];
+        [("realtime", "Running programs"), ("malware", "Malware checks"), ("sigma", "Windows log check"), ("cve", "Updates scan")];
 
     public static readonly Dictionary<string, string> ProfileNames = new(StringComparer.OrdinalIgnoreCase)
     {

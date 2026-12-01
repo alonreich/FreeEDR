@@ -99,7 +99,7 @@ public class UiAudit8Tests
         Assert.True(Watchdog.NetworkLoopOk(t0.AddMinutes(10), t0, DateTime.MinValue));
         Assert.False(Watchdog.NetworkLoopOk(t0.AddMinutes(20), t0, DateTime.MinValue));
         var w = Src(@"src\Edr.Engine\Watchdog.cs");
-        Assert.Contains("\"Medium\", Tamper: false)", w, StringComparison.Ordinal);
+        Assert.Contains("\"Medium\", Tamper: false, Grace: NetworkGrace)", w, StringComparison.Ordinal);
         Assert.Contains("c.Probe.Tamper ? \"tamper\" : \"health\"", w, StringComparison.Ordinal);
     }
 

@@ -20,7 +20,7 @@ public sealed partial class AuthenticodeSigners(bool checkRevocation = false) : 
         if (!LocalPath.IsLocal(path) || !File.Exists(path)) return null;
         try
         {
-            if (!IsTrusted(path)) return null;
+            if (!IsTrusted(path)) return CatalogSignerOf(path);
 #pragma warning disable SYSLIB0057
             using var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
 #pragma warning restore SYSLIB0057
@@ -49,6 +49,20 @@ public sealed partial class AuthenticodeSigners(bool checkRevocation = false) : 
         {
             return null;
         }
+    }
+
+    public string? CatalogSignerOf(string path)
+    {
+        try
+        {
+            if (CatalogSignature.CatalogOf(path) is not { } cat || !File.Exists(cat) || !CatalogSignature.Verify(path, cat)) return null;
+#pragma warning disable SYSLIB0057
+            using var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(cat));
+#pragma warning restore SYSLIB0057
+            var name = cert.GetNameInfo(X509NameType.SimpleName, false);
+            return string.IsNullOrEmpty(name) ? null : name;
+        }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or IOException or UnauthorizedAccessException) { return null; }
     }
 
     private bool IsTrusted(string path)

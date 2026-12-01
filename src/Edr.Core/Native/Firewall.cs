@@ -132,6 +132,26 @@ public static class Firewall
         return n;
     }
 
+    public static bool AddEnforceBlock(string ip)
+    {
+        var n = Ip.NormalizeBanTarget(ip);
+        if (n is null) return false;
+        if (EnforceBlocks().Contains(n, StringComparer.OrdinalIgnoreCase)) return true;
+        return Netsh($"advfirewall firewall add rule name=\"{EdrPaths.FwEnforcePrefix} {n}\" dir=out action=block protocol=any remoteip={n} profile=any enable=yes description=\"FreeEDR Enforce: address on a threat list\"") == 0;
+    }
+
+    public static bool RemoveEnforceBlock(string ip)
+    {
+        var n = Ip.NormalizeBanTarget(ip);
+        return n is not null && Netsh($"advfirewall firewall delete rule name=\"{EdrPaths.FwEnforcePrefix} {n}\"") == 0;
+    }
+
+    public static List<string> EnforceBlocks() =>
+        AllRules().Where(r => r.TryGetValue("Name", out var nm) && nm.StartsWith(EdrPaths.FwEnforcePrefix + " ", StringComparison.Ordinal))
+                  .Select(r => r["Name"][(EdrPaths.FwEnforcePrefix.Length + 1)..].Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+    public static int RemoveAllEnforceBlocks() => EnforceBlocks().Count(RemoveEnforceBlock);
+
     public static readonly string[] RdpIpv6Rules = ["Block RDP IPv6 (TCP 3389)", "Block RDP IPv6 (UDP 3389)"];
 
     public static bool RuleExists(string displayName) => AllRules().Any(r => r.TryGetValue("Name", out var n) && n == displayName);

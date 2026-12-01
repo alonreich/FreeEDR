@@ -106,7 +106,7 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             case "defender":
                 foreach (var r in x["defender"])
                 {
-                    if (Ps.Eq(r.S("kind"), "threat")) { if (e.T("threatId") && Ps.Eq(r.S("path"), e.S("threatId"))) return r; }
+                    if (Ps.Eq(r.S("kind"), "threat")) { if (ActionBuilder.ThreatIdOf(e) is { Length: > 0 } tid && Ps.Eq(r.S("path"), tid)) return r; }
                     else if (Ps.Eq(r.S("kind"), AuditKind(e.S("kind"))) && (Ps.Eq(r.S("path"), e.S("path")) || Ps.Eq(r.S("path"), e.S("process")))) return r;
                 }
                 break;
@@ -219,6 +219,11 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
 
     public static string FormatSev(string sev) => sev.Length > 0 ? "\u25CF " + sev : "";
 
+    public static bool BeforeInstall(string? eventTime, string? installedAt) =>
+        Ps.ToDate(eventTime) is { } t && Ps.ToDate(installedAt) is { } i && t < i;
+
+    private bool IsHistory(Rec e) => e.T("beforeInstall") || (Ps.Eq(e.S("blade"), "sigma") && BeforeInstall(e.S("eventTime"), _in.Status?.S("installedAt")));
+
     public static string FormatWhen(string? value, string fmt = "ddd dd/MM HH:mm") =>
         string.IsNullOrEmpty(value) ? "never" : Ps.ToDate(value) is { } d ? d.ToString(fmt, CultureInfo.CurrentCulture) : value;
 
@@ -260,7 +265,8 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
     private Row EventRow(string sec, Rec rep, IReadOnlyList<Rec> members, int totalCount = 0)
     {
         var count = totalCount > 0 ? totalCount : members.Count;
-        var pinned = Ps.Match(rep.S("title"), Catalog.ConfirmPattern);
+        var history = IsHistory(rep);
+        var pinned = Ps.Match(rep.S("title"), Catalog.ConfirmPattern) && !history;
         var title = (pinned ? "Was this you?   " : "") + rep.S("title");
         if (count > 1) title += $"   (x{count})";
         var detail = Short(rep.S("detail"));
@@ -272,6 +278,12 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             _ => SigmaCols(rep, title, detail),
         };
         var (verdict, why) = Verdicts.Of(rep, count, pinned, _signers.SignerOf);
+        if (verdict == Verdicts.NeedsYou && !pinned && (Catalog.Rank(rep.S("severity")) ?? 2) < 4 && CommandOf(rep) is { Length: > 0 } cmd && CmdMakers().TryGetValue(NormCmd(cmd), out var maker))
+            (verdict, why) = (Verdicts.ProbablyFine, $"The same command was also started by software with a valid digital signature ({maker}).");
+        if (history)
+            (verdict, why) = (Verdicts.Info, $"It happened {FormatWhen(rep.S("eventTime"), "dd MMM HH:mm")}, before FreeEDR was installed. Listed for reference: open it only if you do not recognise it.");
+        if (verdict == Verdicts.NeedsYou && !pinned && IsWindowsTalkingToMicrosoft(rep, _in.OwnerOf(rep.S("destIp")), _signers.SignerOf))
+            (verdict, why) = (Verdicts.Info, $"Windows' own rundll32 (signed by Microsoft) talked to a Microsoft server ({_in.OwnerOf(rep.S("destIp"))}).");
         return NewRow("event", rep.S("time"), rep.S("severity"), cols) with
         {
             Ev = rep, Group = members, Key = rep.S("id"), Pinned = pinned, Muted = AllReviewed(members), PlainTitle = Plain.Title(rep),
@@ -281,6 +293,67 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
 
     public static string MessageKey(string title) =>
         Ps.Rx(@"\b(check failed|works again|failed|is back|recovered|stopped|started again|restarted)\b").Replace(Ps.Rx(@"\d+").Replace(title, "#"), "~");
+
+    private static readonly HashSet<string> SystemAccounts = new(StringComparer.OrdinalIgnoreCase) { @"NT AUTHORITY\SYSTEM", @"NT AUTHORITY\LOCAL SERVICE", @"NT AUTHORITY\NETWORK SERVICE" };
+
+    public static bool IsWindowsTalkingToMicrosoft(Rec e, string owner, Func<string, string?> signerOf) =>
+        Ps.Eq(e.S("blade"), "realtime") && e.I("sysmonId") == 3 && Ps.Eq(Ps.Leaf(e.S("process")), "rundll32.exe") &&
+        e.S("process").StartsWith(EdrPaths.SystemRoot + "\\", StringComparison.OrdinalIgnoreCase) && SystemAccounts.Contains(e.S("user")) &&
+        owner.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) && signerOf(e.S("process")) is { } s && s.StartsWith("Microsoft", StringComparison.Ordinal);
+
+    public static string WhenOf(Rec e)
+    {
+        var t = e.S("eventTime");
+        if (t.Length >= 19 && Ps.ToDate(t[..19]) is { } d) return d.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        return e.S("time");
+    }
+
+    public static string NoticedLate(Rec e)
+    {
+        var happened = Ps.ToDate(WhenOf(e));
+        var noticed = Ps.ToDate(e.S("time"));
+        return happened is { } h && noticed is { } n && n - h > TimeSpan.FromMinutes(10)
+            ? $"FreeEDR read it later, at {n:dd MMM HH:mm} (the engine was not running when it happened)"
+            : "";
+    }
+
+    public static string ParentGuess(Rec e, IEnumerable<Rec> events)
+    {
+        var ppid = e.S("parentPid");
+        if (ppid.Length == 0 || ActionBuilder.ParentOf(e).Length > 0) return "";
+        var before = WhenOf(e);
+        string best = "", bestTime = "";
+        foreach (var x in events)
+        {
+            if (x.S("pid") != ppid || x.S("process").Length == 0 || x.I("sysmonId") != 1) continue;
+            var t = WhenOf(x);
+            if (string.CompareOrdinal(t, before) > 0 || string.CompareOrdinal(t, bestTime) < 0) continue;
+            best = x.S("process"); bestTime = t;
+        }
+        return best;
+    }
+
+    public static string CommandOf(Rec e) =>
+        Ps.Eq(e.S("blade"), "sigma") ? SigmaProcess.Of(e).CmdLine : Ps.Eq(e.S("blade"), "realtime") && e.I("sysmonId") == 1 ? e.S("detail") : "";
+
+    private Dictionary<string, string>? _cmdMakers;
+
+    private Dictionary<string, string> CmdMakers()
+    {
+        if (_cmdMakers is not null) return _cmdMakers;
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in _in.Events)
+        {
+            var cmd = CommandOf(e);
+            if (cmd.Length < 12 || map.ContainsKey(NormCmd(cmd))) continue;
+            var sigma = Ps.Eq(e.S("blade"), "sigma");
+            var par = sigma ? SigmaProcess.Of(e).Parent : e.S("parent");
+            if (par.Length == 0) continue;
+            var proc = sigma ? SigmaProcess.Of(e).Image : e.S("process");
+            if (Verdicts.TrustedMaker(proc, par, e.Strings("ancestors"), _signers.SignerOf) is { } maker) map[NormCmd(cmd)] = maker;
+        }
+        return _cmdMakers = map;
+    }
 
     public static string NormCmd(string s) => Ps.Rx(@"\s+").Replace(s.Trim(), " ");
 
@@ -703,33 +776,36 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
         if (problems.Count > 0) return new("down", "Protection has a problem", string.Join("  |  ", problems));
 
         var att = model?.Attention ?? 0;
+        var act = model?.NeedsYou.Count(r => Verdicts.Danger(r).Level == Verdicts.Act) ?? 0;
+        var pausedNow = new List<string>();
+        if (edr is not null && Ps.Eq(edr.S("state"), "paused")) pausedNow.Add($"All detection is paused {FormatUntil(edr)}");
+        if (w2b is not null && Ps.Eq(w2b.S("state"), "paused")) pausedNow.Add($"Network & sign-ins is paused {FormatUntil(w2b)}");
+        if (act > 0)
+            return new("act", $"Act now: {act} thing{(act != 1 ? "s" : "")}",
+                       (pausedNow.Count > 0 ? string.Join("; ", pausedNow) + ". " : "") + "Open FreeEDR: each card says in plain words what happened and what to do.");
         if (model is { Pinned: > 0 })
             return new("attention", $"Please confirm {model.Pinned} item{(model.Pinned != 1 ? "s" : "")}: was this you?",
                        "Logins from the internet, cleared logs or account changes. Answer \"Yes, it was me\" or \"No, it wasn't me\" for each one.");
         var cve = model?.Sec["cve"].Count ?? 0;
         var apps = model?.Sec["apps"].Count ?? 0;
         var paused = new List<string>();
-        if (edr is not null && Ps.Eq(edr.S("state"), "paused")) paused.Add($"EDR is paused {FormatUntil(edr)}");
+        if (edr is not null && Ps.Eq(edr.S("state"), "paused")) paused.Add($"All detection is paused {FormatUntil(edr)}");
         else
             foreach (var (b, label) in Catalog.PauseLabels)
                 if (st!.Child(b) is { } bs && Ps.Eq(bs.S("state"), "paused")) paused.Add($"{label} is paused {FormatUntil(bs)}");
-        if (w2b is not null && Ps.Eq(w2b.S("state"), "paused")) paused.Add($"The password-guessing guard is paused {FormatUntil(w2b)}");
-        if (att > 0)
-        {
-            var open = model!.NeedsYou.Count > 0 ? model.NeedsYou.Count : att;
-            var sub = "Look at the cards below: each one says in plain words what happened and what to do. Everything else is probably fine.";
-            if (paused.Count > 0) sub = string.Join("; ", paused) + ". " + sub;
-            return new("attention", $"{open} thing{(open != 1 ? "s" : "")} need{(open == 1 ? "s" : "")} you", sub);
-        }
+        if (w2b is not null && Ps.Eq(w2b.S("state"), "paused")) paused.Add($"Network & sign-ins is paused {FormatUntil(w2b)}");
         if (paused.Count > 0) return new("paused", "Protection partly paused", string.Join("; ", paused) + ".");
         var scan = st.Child("scan");
-        if (scan?["ok"] is JsonValue ok && ok.TryGetValue(out bool okb) && !okb) return new("attention", "Last scan had problems", scan.S("summary"));
-        var subOk = $"Nothing needs your attention. Last update: {FormatWhen(scan?.S("lastEnd"), "ddd HH:mm")}. Next: {FormatWhen(scan?.S("nextDue"), "ddd HH:mm")}.";
+        var check = model is { NeedsYou.Count: > 0 } ? model.NeedsYou.Count : att;
+        var subOk = check > 0
+            ? $"Nothing urgent. {check} alert{(check != 1 ? "s" : "")} to look at when you have time."
+            : $"Nothing needs your attention. Last update: {FormatWhen(scan?.S("lastEnd"), "ddd HH:mm")}. Next: {FormatWhen(scan?.S("nextDue"), "ddd HH:mm")}.";
+        if (scan?["ok"] is JsonValue ok && ok.TryGetValue(out bool okb) && !okb) subOk += $"  The last scan had problems: {scan.S("summary")}";
         var totalUpdates = cve + apps;
         if (totalUpdates > 0)
         {
-            if (cve > 0 && apps > 0) subOk += $"  {cve} security and {apps} app update{(totalUpdates != 1 ? "s" : "")} waiting in Updates.";
-            else if (cve > 0) subOk += $"  {cve} security update{(cve != 1 ? "s" : "")} waiting in Updates.";
+            if (cve > 0 && apps > 0) subOk += $"  {cve} security fix{(cve != 1 ? "es" : "")} and {apps} app update{(apps != 1 ? "s" : "")} waiting in Updates.";
+            else if (cve > 0) subOk += $"  {cve} security fix{(cve != 1 ? "es" : "")} waiting in Updates.";
             else subOk += $"  {apps} app update{(apps != 1 ? "s" : "")} waiting in Updates.";
         }
         return new("ok", "You're protected", subOk);

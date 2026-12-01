@@ -29,9 +29,16 @@ Never run the installer or uninstaller on the owner's PC without their approval.
 4. Sysmon64 service and SysmonDrv driver running with `config\sysmonconfig.xml` (the template with `{ROOT}` replaced).
 5. Tray: `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run\FreeEDR Tray` = `"C:\Program Files\FreeEDR\bin\tray\FreeEDR-Tray.exe"`;
    all-users Start menu shortcut "FreeEDR" (and desktop, unless unticked in the setup window or `/NoDesktopIcon=1`), target `FreeEDR-Tray.exe --show`.
-6. Microsoft Defender (defenderMode `audit`, the default): the 16 ASR rules FreeEDR manages in audit mode, Controlled
-   folder access in audit mode, Epic/Fortnite/Easy Anti-Cheat allowed through Controlled folder access - never lower than
-   what was set before the first install. **No** threat-ID allow: the allow of 2147731250 (Trojan:Win32/Bearfoos.A!ml)
+6. Microsoft Defender (defenderMode `audit`, the default): 14 of the 16 ASR rules FreeEDR manages in audit mode; the two
+   slow ones (prevalence/age cloud check, advanced ransomware) and Controlled folder access are added only with `deep`
+   (Settings > Microsoft Defender > Deep audit; then also Epic/Fortnite/Easy Anti-Cheat allowed through Controlled folder
+   access), and an earlier FreeEDR's audit setting of them is taken back - never lower than what was set before the first
+   install. A Defender path + process exclusion for the exact files of FreeEDR's four programs only (`bin\FreeEDR-Engine.exe`,
+   `bin\FreeEDR-Control.exe`, `bin\FreeEDR-Installer.exe`, `bin\tray\FreeEDR-Tray.exe`; `Defender.ExcludeOwnPrograms`), so a
+   machine-learning false positive cannot quarantine them (recorded as `managed.json` `ownExclusions`, plus
+   `engineExclusion` for older uninstallers). The copy Setup runs from `setup-src\bin\` is not excluded (Setup runs no
+   PowerShell), so Defender can still flag it during an install; the dashboard then shows it as FreeEDR's own program.
+   **No** threat-ID allow: the allow of 2147731250 (Trojan:Win32/Bearfoos.A!ml)
    that versions before 2026-11-13 set for an Inno Setup false positive allowed real trojans with that detection too;
    Setup always removes it (`Defender.DropSetupThreatAllow`; a `preinstall.json` that lists it does not prove it predates
    FreeEDR, because the PowerShell versions set it before that record was made). An unsigned dev Setup

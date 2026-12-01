@@ -44,7 +44,8 @@ public partial class App : Application
             _c = new Controller(state);
             TaskObserver.ShowFailuresWith(msg => Dispatcher.UIThread.Post(() => _c?.Say(msg, true)));
             ApplyTheme(_c.Prefs.Theme);
-            ActualThemeVariantChanged += (_, _) => { Palette.Apply(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light); _window?.RefreshAll(); };
+            ActualThemeVariantChanged += (_, _) => { Palette.Apply(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light); ApplyContrast(); _window?.RefreshAll(); };
+            if (PlatformSettings is { } ps) ps.ColorValuesChanged += (_, _) => Dispatcher.UIThread.Post(() => ApplyTheme(_c?.Prefs.Theme ?? "system"));
             var icon = Path.Combine(_context.Paths.LocalDir, "freeedr.png");
             ShieldIcon.SavePng(ShieldState.Protected, 128, icon);
             _c.Notifier = new Notifier(state, _c.Prefs);
@@ -105,7 +106,7 @@ public partial class App : Application
         {
             var rebuilt = await _c.State.RefreshAsync();
             if (_exiting) return;
-            foreach (var e in _c.State.NewEvents) _c.Notifier?.Consider(e);
+            foreach (var e in _c.State.NewEvents) if (!IsQuiet(e)) _c.Notifier?.Consider(e);
             _c.Notifier?.Tick();
             _c.Winget.Tick();
             _c.Updater.Tick();
@@ -195,6 +196,12 @@ public partial class App : Application
         _tray.Menu = menu;
     }
 
+    private bool IsQuiet(Edr.Core.Rec e)
+    {
+        if (_c is null || e.S("blade") is "system" or "wail2ban") return false;
+        return _c.RowOfEvent(e.S("id")) is { } r && !r.Pinned && (r.Muted || r.List == 2 || r.Verdict is Edr.Core.Verdicts.ProbablyFine or Edr.Core.Verdicts.Info);
+    }
+
     private static NativeMenuItem Item(string text, Action a, bool enabled = true)
     {
         var mi = new NativeMenuItem(text) { IsEnabled = enabled };
@@ -244,7 +251,7 @@ public partial class App : Application
         if (page is not null || select is not null) _window.Navigate(page ?? "home", select);
     }
 
-    public void ApplySize(bool compact) => _window?.ApplySize(compact);
+    public void ApplySize(string size) => _window?.ApplySize(size);
 
     public void ApplyTheme(string theme)
     {
@@ -255,7 +262,62 @@ public partial class App : Application
             _ => Avalonia.Styling.ThemeVariant.Dark,
         };
         Palette.Apply(ActualThemeVariant == Avalonia.Styling.ThemeVariant.Light);
+        ApplyContrast();
         _window?.RefreshAll();
+    }
+
+    private static readonly string[] HcWindow =
+    [
+        "BgColor", "BgBrush", "SidebarColor", "SidebarBrush", "SurfaceColor", "SurfaceBrush", "SurfaceHiColor", "SurfaceHiBrush", "SurfaceLoColor", "SurfaceLoBrush",
+        "ExpanderContentBackground", "ExpanderHeaderBackground", "MenuFlyoutPresenterBackground", "TextControlBackground", "TextControlBackgroundFocused",
+        "DangerZoneBg", "OkBtnBg", "DangerBtnBg", "BtnDisabledBg", "HeroGradient",
+    ];
+
+    private static readonly string[] HcText =
+    [
+        "LineColor", "LineBrush", "TextColor", "TextBrush", "Text2Color", "Text2Brush", "MutedColor", "MutedBrush", "ErrorTextBrush", "FocusRing",
+        "ExpanderContentBorderBrush", "ExpanderHeaderBorderBrush", "ExpanderHeaderBorderBrushPointerOver", "ExpanderHeaderBorderBrushPressed", "MenuFlyoutPresenterBorderBrush",
+        "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused", "BtnHoverLine", "DangerZoneLine", "OkBtnLine", "DangerBtnLine",
+        "PrimaryLine", "ChipOnLine", "OkBtnFg", "DangerBtnFg", "OkBtnHoverLine", "DangerBtnHoverLine", "PrimaryHoverLine",
+    ];
+
+    private static readonly string[] HcHighlight =
+    [
+        "BtnHoverBg", "GhostHoverBg", "NavHoverBg", "NavActiveHoverBg", "NavActiveBg", "ExpanderHeaderBackgroundPointerOver", "ExpanderHeaderBackgroundPressed",
+        "TextControlBackgroundPointerOver", "OkBtnHoverBg", "DangerBtnHoverBg", "PrimaryHoverBg", "PrimaryBg", "RowSelBg", "ChipOnBg", "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver",
+    ];
+
+    private static readonly string[] HcHighlightText = ["PrimaryFg", "ChipOnFg", "NavActiveFg", "OkBtnHoverFg", "DangerBtnHoverFg"];
+
+    private static readonly string[] HcLink =
+    [
+        "AccentColor", "AccentBrush", "AccentHiColor", "AccentLoColor", "LinkHoverFg", "SystemAccentColor", "SystemAccentColorLight1", "SystemAccentColorLight2",
+        "SystemAccentColorDark1", "OkColor", "OkBrush", "WarnColor", "WarnBrush", "DangerColor", "DangerBrush", "PausedColor", "PausedBrush", "InfoColor",
+    ];
+
+    private static readonly string[] HcGray = ["BtnDisabledFg", "BtnDisabledLine"];
+
+    public static bool HighContrastOn() =>
+        Current?.PlatformSettings?.GetColorValues().ContrastPreference == Avalonia.Platform.ColorContrastPreference.High;
+
+    private void ApplyContrast()
+    {
+        foreach (var k in HcWindow.Concat(HcText).Concat(HcHighlight).Concat(HcHighlightText).Concat(HcLink).Concat(HcGray)) Resources.Remove(k);
+        if (!HighContrastOn()) return;
+        static Avalonia.Media.Color C(int i) { var (r, g, b) = Edr.Core.Native.Win32.SysColor(i); return Avalonia.Media.Color.FromRgb(r, g, b); }
+        var window = C(Edr.Core.Native.Win32.ColorWindow);
+        var text = C(Edr.Core.Native.Win32.ColorWindowText);
+        var hi = C(Edr.Core.Native.Win32.ColorHighlight);
+        var hiText = C(Edr.Core.Native.Win32.ColorHighlightText);
+        var link = C(Edr.Core.Native.Win32.ColorHotLight);
+        var gray = C(Edr.Core.Native.Win32.ColorGrayText);
+        void Set(IEnumerable<string> keys, Avalonia.Media.Color color)
+        {
+            foreach (var k in keys)
+                Resources[k] = this.TryGetResource(k, ActualThemeVariant, out var cur) && cur is Avalonia.Media.Color ? color : new Avalonia.Media.SolidColorBrush(color);
+        }
+        Set(HcWindow, window); Set(HcText, text); Set(HcHighlight, hi); Set(HcHighlightText, hiText); Set(HcLink, link); Set(HcGray, gray);
+        Palette.ApplyHighContrast(window, text, hi, hiText, link);
     }
 
     private WelcomeWindow? _welcome;
@@ -356,6 +418,14 @@ public partial class App : Application
                                               ["Save and close", "Close without saving", "Cancel"]);
             if (choice is 2 or -1) return;
             if (choice == 0 && !await w.SaveSettingsNow()) return;
+        }
+        if (_window is { TrustsPending: true } tw)
+        {
+            ShowDashboard("allowed", null);
+            var choice = await Dialogs.Choose("Trusted apps not applied", "You changed trusted-app switches but did not apply them. Apply them before FreeEDR's dashboard closes?",
+                                              ["Apply and close", "Close without applying", "Cancel"]);
+            if (choice is 2 or -1) return;
+            if (choice == 0 && !await tw.ApplyTrustsNow()) return;
         }
         Exit();
     }

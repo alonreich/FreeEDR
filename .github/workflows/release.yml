@@ -128,8 +128,6 @@ jobs:
         shell: cmd
         run: call build\ci-build.cmd --skip-live
 
-      # Free code signing for open source: SignPath.io, certificate by SignPath Foundation (docs/agents/AGENT_WORKFLOW.md 3).
-      # On when the repository variable SIGNPATH_ORGANIZATION_ID is set. Every signing request waits for an approver in SignPath.
       - name: "SignPath 1/5: build the programs (all gates, C# tests, NativeAOT, staging)"
         if: vars.SIGNPATH_ORGANIZATION_ID != ''
         env:

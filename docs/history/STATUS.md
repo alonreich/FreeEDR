@@ -4,7 +4,11 @@ Read for: knowing what is already broken or pending before you start, so you do 
 file when you close or open an item. Closed audit findings: [DECISIONS.md](DECISIONS.md) §11.
 
 ## Test bundle
-* **Latest full repository run** (2026-11-26, after the privacy guard and QA round 13; `dev_build.cmd` WARN: unsigned +
+* **Owner round 2026-11-30** (Enforce, speed, noise, UI audit 1-16), after `dev_build.cmd` (WARN: unsigned + H5) and an
+  approved install: `TEST RESULT: OK  pass=801 fail=0 warn=1 skip=1` (the known noise-check WARN counts alerts recorded
+  before the new noise rules). `Win32_SetClipboardText_succeeds_for_non_empty_text` also fails in a session where no
+  program can open the clipboard; that stops `dev_build.cmd` at its test gate.
+* **Previous full repository run** (2026-11-26, after the privacy guard and QA round 13; `dev_build.cmd` WARN: unsigned +
   the update key still on disk (H5)): `TEST RESULT: OK  pass=780 fail=0 warn=2 skip=1`. Known, do not chase:
   * WARN: the installed build is older than the repository build (live checks then describe the older version).
   * WARN: the noise check counts repeated alerts already recorded on the test PC (for example the C# test runner's own
@@ -42,10 +46,26 @@ file when you close or open an item. Closed audit findings: [DECISIONS.md](DECIS
 | QA 8 (11-15), QA 9 (11-16) | `QaRound8Tests`, `QaRound9Tests` | QA 9's clipboard and VPN changes live (a real clipper, a tunnel whose gateway gets listed) |
 | QA 11 (11-21) | `QaRound11Tests` | Q11-1 (generic-folder allows refused) and Q11-2 (folder-boundary match) fixed; on an install: an existing broad allow removed with a Medium event at engine start |
 | QA 10 (11-16) | `QaRound10Tests` | Q10-2 on a Thai / Persian / Hijri region format in the real dashboard |
+| Incident clarity 2026-11-30 (event time, unknown parents, catalog signatures, address owners, Git-bash / own-exclusion / rundll32 rules) | `IncidentClarityTests` | the owner catch-up and the rundll32 rule on a live engine, the chain view on screen |
+| Owner round 2026-11-30: Enforce, speed, noise, UI audit 1-16 | `EnforceAndNoiseTests` | a real Enforce act as SYSTEM (process ended, file locked away and restored, outbound block added and removed), the helper's ENFORCE confirmation, the Defender engine exclusion and the slow-check undo on an install, Windows contrast themes on screen, Narrator with the polite / assertive messages, timing of program starts with and without Deep audit |
 | UI/UX round 8 (11-26) | `UiAudit8Tests` | wording on screen (screenshots blocked by a locked session), no health alarm after a real sleep, Ask AI copy not reported, Claude Code / Codex Sigma silence after install, a Sigma sign-in through the VPN shown as Info |
 | Clipboard check + network lists / VPN gateways (11-16) | `NetworkClipboardTests` | a real Check Point / Cisco / WireGuard tunnel, a real ClickFix page, a real clipper, RDAP behind a proxy, the first list download from an installed engine, the settings section in the live tray |
 
 ## Open items
+* **Review of installed-build alerts (2026-12-01), generic findings:** (1) Defender's machine learning flags FreeEDR's
+  unsigned programs (a `!ml` detection), including the installer while Setup runs it from `setup-src\bin\`. Setup now
+  excludes the four installed program files (not verified on an install yet). The `setup-src` copy is not excluded: that
+  needs Setup to call PowerShell, which the sanity suite forbids (owner decision open). Real fix: code signing (SignPath) and a false-positive submission to Microsoft for each release (owner
+  step). The dashboard now labels such alerts "Defender flagged FreeEDR's own program" and no longer offers a threat-name
+  trust. (2) Hayabusa's `update-rules` (git over HTTPS) can fail inside the sandbox with "No credentials were available in
+  the client certificate"; it exits 0, so this was reported as "updated". Now reported truthfully; the download itself is
+  not fixed yet (proposal: the engine downloads the rules archive and the sandbox unpacks it with `tar.exe`). (3) The first
+  30-day Windows log check listed everyday activity from before the install as High; now such hits are FYI history
+  ("before FreeEDR was installed"). Still open: judge Sysmon-sourced Sigma hits with the trusted-app profiles. (4) Remote Desktop sign-ins from
+  a user's own phone or laptop over mobile networks ask "Was this you?" every time; proposal: remember a confirmed
+  client name per account. Items fixed in code: see the Unreleased changelog (Defender threat ID, restore events, own
+  program, login twin, rule-update reporting).
+
 | ID | Item | Status |
 |---|---|---|
 | T6 | Sigma "Suspicious Encoded/Download Execution" is noisy on developer PCs | To review (Live WARN when it happens) |

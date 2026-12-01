@@ -17,6 +17,7 @@ public static class Verdicts
         var rank = Catalog.Rank(r.Ev?.S("severity") is { Length: > 0 } s ? s : r.Sev) ?? 0;
         if (r.Verdict == NeedsYou) return rank >= 3 ? ("Act now", Act) : ("Check", Check);
         if (r.Verdict is ProbablyFine or Info) return ("FYI", Fyi);
+        if (r.Kind == "defender" && Defender.IsOwnAlert(r.Ev)) return ("Check", Check);
         if (r.Kind is "cve" or "defender") return rank >= 3 ? ("Act now", Act) : rank == 2 ? ("Check", Check) : ("FYI", Fyi);
         return ("", "");
     }
@@ -27,6 +28,18 @@ public static class Verdicts
         "certutil.exe", "bitsadmin.exe", "schtasks.exe", "reg.exe", "net.exe", "net1.exe", "wmic.exe", "msiexec.exe", "conhost.exe", "python.exe",
         "pythonw.exe", "node.exe", "java.exe", "javaw.exe", "bash.exe", "sh.exe", "wsl.exe", "testhost.exe", "dotnet.exe",
     };
+
+    private static readonly HashSet<string> TestRunners = new(StringComparer.OrdinalIgnoreCase) { "testhost.exe", "testhost.x86.exe", "vstest.console.exe" };
+
+    public static bool IsTestRunStartupEntry(Rec e, string process, Func<string, string?> signerOf)
+    {
+        if (process.Length == 0 || !TestRunners.Contains(Ps.Leaf(process))) return false;
+        var what = e.S("title") + " " + e.S("rule");
+        if (!Ps.Match(what, @"Run Key|Startup entry|Autorun")) return false;
+        var target = Ps.Rx(@"(?:Details|Value|Detail)\s*:\s*""?([^""¦]+)").Match(e.S("detail")) is { Success: true } m ? m.Groups[1].Value : e.S("detail");
+        if (!Ps.Match(target, @"\\(AppData\\Local\\)?Temp\\[^\\]*Test")) return false;
+        return Path.IsPathRooted(process) && signerOf(process) is { } signer && signer.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static bool IsLolbin(string path) => Lolbins.Contains(Ps.Leaf(path));
 
@@ -66,6 +79,8 @@ public static class Verdicts
         var sigma = Ps.Eq(e.S("blade"), "sigma");
         var proc = sigma ? SigmaProcess.Of(e).Image : e.S("process");
         var par = sigma ? SigmaProcess.Of(e).Parent : e.S("parent");
+        if (IsTestRunStartupEntry(e, proc, signerOf))
+            return (Info, "A test run (testhost.exe) wrote a start-up entry pointing into a temporary test folder: normal while tests run.");
         if (TrustedMaker(proc, par, e.Strings("ancestors"), signerOf) is { } maker)
             return (ProbablyFine, $"Done by software with a valid digital signature ({maker}).");
         if (count >= (rank >= 3 ? 20 : 5)) return (ProbablyFine, $"Seen {count} times, always the same way: most likely normal for this PC.");
@@ -148,6 +163,13 @@ public static class Plain
             return Ps.Eq(e.S("rule"), ClipboardRules.AddressSwap) ? "Send your crypto payment to the attacker" : "Trick you into running malware yourself";
         if (Ps.Eq(e.S("blade"), "network"))
             return Ps.Eq(e.S("kind"), "vpn") ? "Route this PC's traffic through a tunnel" : "Contact a malicious server (command, phishing or malware site)";
+        if (Ps.Eq(e.S("blade"), "wail2ban") && e.S("kind") is "cracked" or "spray" or "lockout" or "guess" or "fail")
+            return "Get into this PC by guessing a password";
+        if (Ps.Eq(e.S("blade"), "defender"))
+            return Defender.IsOwnAlert(e) ? "Nothing: it is FreeEDR's own program (a Defender false alarm)"
+                : e.S("kind").StartsWith("asr", StringComparison.OrdinalIgnoreCase) ? "Do something Defender's attack rules treat as risky"
+                : e.S("kind").StartsWith("cfa", StringComparison.OrdinalIgnoreCase) ? "Change files in your protected folders"
+                : e.T("threat") ? $"Unknown: Defender named it {e.S("threat")}" : "Unknown: Defender flagged it as malware";
         var rule = e.T("rule") ? e.S("rule") : e.S("title");
         var t = (rule + " " + e.S("title")).ToLowerInvariant();
         if (t.Contains("lsass") || t.Contains("credential") || t.Contains("password")) return "Steal passwords";
@@ -168,7 +190,8 @@ public static class Plain
     {
         var blade = e.S("blade").ToLowerInvariant();
         if (blade == "wail2ban")
-            return Ps.Eq(e.S("kind"), "login") ? ("Allowed: the sign-in used a valid password.", "")
+            return e.S("kind") is "login" or "cracked" ? ("Allowed: the sign-in used a valid password.", "")
+                 : Ps.Eq(e.S("kind"), "lockout") ? ("Windows locked the account for a while.", "")
                                                : ("Counted; the password-guessing guard blocks the address after repeated failures.", "Already enforced by the password-guessing guard.");
         if (blade == "defender")
             return e.S("kind").EndsWith("-audit", StringComparison.OrdinalIgnoreCase)
@@ -177,6 +200,6 @@ public static class Plain
         if (blade == "clipboard") return ("Reported only: FreeEDR did not change or clear the clipboard.", "Do not paste the text; copy something else to replace it.");
         if (blade == "network")
             return ("Reported only: the connection was not blocked.", "Block the address or domain in your router or firewall if you do not need it.");
-        return ("Detected only - not blocked. FreeEDR runs in detect-only mode, so the action went ahead.", "");
+        return ("Detected only - not blocked: this part runs in monitor-only mode, so the action went ahead.", "Switch the part to Enforce to have FreeEDR stop such things.");
     }
 }

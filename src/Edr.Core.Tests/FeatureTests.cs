@@ -155,8 +155,26 @@ public class ActionTests
     public void Win32_SetClipboardText_succeeds_for_non_empty_text()
     {
         using var paused = ClipboardManagers.Pause();
-        Assert.True(Edr.Core.Native.Win32.SetClipboardText("FreeEDR QA test clipboard text"));
+        if (Edr.Core.Native.Win32.SetClipboardText("FreeEDR QA test clipboard text")) return;
+        Assert.SkipUnless(ClipboardUsable(), "no program can open the clipboard in this session (locked or non-interactive)");
+        Assert.Fail("SetClipboardText failed although the clipboard can be opened");
     }
+
+    private static bool ClipboardUsable()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            if (OpenClipboard(IntPtr.Zero)) { CloseClipboard(); return true; }
+            Thread.Sleep(100);
+        }
+        return false;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool OpenClipboard(IntPtr owner);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool CloseClipboard();
 }
 
 public class SummaryTests

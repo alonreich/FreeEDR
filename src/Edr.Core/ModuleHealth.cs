@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Edr.Core;
 
-public sealed record ModuleProbe(string Id, string Module, string Name, bool Ok, string Problem = "", string Severity = "High", bool Tamper = true);
+public sealed record ModuleProbe(string Id, string Module, string Name, bool Ok, string Problem = "", string Severity = "High", bool Tamper = true, TimeSpan Grace = default);
 
 public sealed record ModuleChange(ModuleProbe Probe, bool Recovered, DateTime Since);
 
@@ -17,6 +17,7 @@ public sealed class ModuleHealth
     };
 
     private readonly Dictionary<string, (bool Ok, string Problem, DateTime Since, string Module, string Name)> _s = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTime> _failingSince = new(StringComparer.Ordinal);
 
     public ModuleHealth(JsonObject? saved = null)
     {
@@ -30,6 +31,12 @@ public sealed class ModuleHealth
         var changes = new List<ModuleChange>();
         foreach (var p in probes)
         {
+            if (p.Ok) _failingSince.Remove(p.Id);
+            else if (p.Grace > TimeSpan.Zero && (!_s.TryGetValue(p.Id, out var was) || was.Ok))
+            {
+                if (!_failingSince.TryGetValue(p.Id, out var first)) { _failingSince[p.Id] = now; continue; }
+                if (now - first < p.Grace) continue;
+            }
             if (!_s.TryGetValue(p.Id, out var prev))
             {
                 _s[p.Id] = (p.Ok, p.Problem, now, p.Module, p.Name);

@@ -430,11 +430,12 @@ internal sealed class Installer(EdrPaths paths, string source, SetupOptions opt,
     private void DefenderAndFirewall()
     {
         var cfg = EdrConfig.Load(paths.ConfigFile);
-        log.Step($"Microsoft Defender ({(cfg.DefenderMode == "audit" ? "audit mode: reported, never blocked" : "left as it is")})");
+        log.Step($"Microsoft Defender ({(cfg.DefenderAudits ? "audit mode: reported, never blocked" : "left as it is")})");
         var games = Defender.GameExes().ToList();
-        if (cfg.DefenderMode == "audit") foreach (var n in Defender.ApplyAudit(JsonFile.ReadObject(paths.BaselineFile), games)) log.Note(n);
+        if (cfg.DefenderAudits) foreach (var n in Defender.ApplyAudit(JsonFile.ReadObject(paths.BaselineFile), cfg.DefenderMode == "deep" ? games : [], cfg.DefenderMode == "deep")) log.Note(n);
         else log.Ok("Defender settings unchanged (Settings > Microsoft Defender)");
         log.Note(Defender.DropSetupThreatAllow());
+        log.Note(Defender.ExcludeOwnPrograms(Defender.OwnPrograms(paths)));
         log.Step("Firewall");
         var r = PowerShellRunner.Run("$r = @(Get-NetFirewallRule -Name 'RemoteDesktop-Shadow-In-TCP' -ErrorAction Stop | Where-Object { $_.Enabled -eq 'True' }); if ($r.Count) { $r | Disable-NetFirewallRule; 'disabled' } else { 'closed' }");
         if (r.ExitCode == 0) log.Ok(r.Output.Trim() == "disabled" ? "\"Remote Desktop - Shadow (TCP-In)\" disabled (session shadowing is not used)" : "Remote Desktop shadowing already closed");
@@ -446,6 +447,8 @@ internal sealed class Installer(EdrPaths paths, string source, SetupOptions opt,
             ["cfaApps"] = games.Concat((managed["cfaApps"] as JsonArray)?.Select(Ps.Str) ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToJsonArray(),
             ["shortcuts"] = new[] { Path.Combine(Sys.CommonPrograms, "FreeEDR.lnk"), Path.Combine(Sys.CommonDesktop, "FreeEDR.lnk") }.Concat((managed["shortcuts"] as JsonArray)?.Select(Ps.Str) ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToJsonArray(),
             ["services"] = new[] { EdrPaths.ServiceName }.ToJsonArray(),
+            ["engineExclusion"] = paths.EnginePath,
+            ["ownExclusions"] = Defender.OwnPrograms(paths).ToJsonArray(),
             ["tasks"] = OldTasks.Take(2).Concat((managed["tasks"] as JsonArray)?.Select(Ps.Str) ?? []).Distinct().ToJsonArray(),
             ["enabledLogs"] = ((managed["enabledLogs"] as JsonArray)?.Select(Ps.Str) ?? []).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToJsonArray(),
         });

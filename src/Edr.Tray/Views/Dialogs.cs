@@ -118,19 +118,22 @@ public static class Dialogs
         return Show<string?>(w, () => null);
     }
 
-    public static Task<int> Choose(string title, string message, string[] choices)
+    public static Task<int> Choose(string title, string message, string[] choices, bool danger = false, int dangerIndex = -1)
     {
         var w = NewDialog(title, 520);
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
-        for (var i = choices.Length - 1; i >= 0; i--)
+        var last = choices.Length - 1;
+        for (var i = last; i >= 0; i--)
         {
             var index = i;
-            var b = Ui.Btn(choices[i], i == 0 ? "primary" : "", () => { w.Tag = index; w.Close(); });
-            if (i == 0) b.IsDefault = true;
-            if (i == choices.Length - 1) b.IsCancel = true;
+            var cls = danger ? (i == dangerIndex ? "danger" : i == 0 && i != last ? "primary" : "") : i == 0 ? "primary" : "";
+            var b = Ui.Btn(choices[i], cls, () => { w.Tag = index; w.Close(); });
+            if (danger ? i == last : i == 0) b.IsDefault = true;
+            if (i == last) b.IsCancel = true;
+            if (danger && i == last) w.Opened += (_, _) => b.Focus();
             row.Children.Add(b);
         }
-        w.Content = new Border { Padding = new Thickness(26, 22), Child = Ui.Stack(14, Ui.Row(12, Ui.Icon("", 26, Palette.Warn), Ui.T(title, "h2")), Message(message), row) };
+        w.Content = new Border { Padding = new Thickness(26, 22), Child = Ui.Stack(14, Ui.Row(12, Ui.Icon("", 26, danger ? Palette.Danger : Palette.Warn), Ui.T(title, "h2")), Message(message), row) };
         return Show(w, () => -1);
     }
 

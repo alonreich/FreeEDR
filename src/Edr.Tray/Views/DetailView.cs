@@ -66,7 +66,10 @@ public sealed class DetailView : Border
         if (plain is not null) root.Children.Add(plain);
         var header = Ui.Stack(4, pills, Ui.T(title, "h2"),
             Ui.T(rows.Count > 1 ? "Actions apply to every selected item." : Ui.When(item.Time) + (item.Count > 1 ? $"  ·  seen {item.Count} times" : ""), "muted"));
+        if (rows.Count == 1 && e is not null && ModelBuilder.NoticedLate(e) is { Length: > 0 } late) header.Children.Add(Ui.T(late, "muted").Also(t => t.TextWrapping = TextWrapping.Wrap));
         if (plain is null && rows.Count == 1 && r.VerdictWhy.Length > 0 && !r.Muted) header.Children.Add(Ui.T(r.VerdictWhy, "sub"));
+        if (rows.Count == 1 && e is not null && _c.EnforcedFor(e.S("id")) is { } enforced)
+            header.Children.Add(Ui.Row(6, Ui.Pill("Stopped by Enforce", Palette.Danger), Ui.T(enforced.S("detail"), "muted").Also(t => t.TextWrapping = TextWrapping.Wrap)));
         if (e is not null)
         {
             var tags = Ui.Row(6, Ui.T("Caught by", "muted"), Ui.ModuleTag(e.S("blade")));
@@ -74,6 +77,8 @@ public sealed class DetailView : Border
             header.Children.Add(tags.Also(x => x.Margin = new Thickness(0, 2, 0, 0)));
         }
         root.Children.Add(header);
+        if (rows.Count == 1 && e is not null && r.Kind is "event" or "defender" or "fail" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
+            root.Children.Add(Section("\uE8B7", "Who started it (top to bottom)", ChainView(lineage, e, _c.ParentNameOf(e))));
 
         if (rows.Count == 1 && e is not null && r.Kind == "event" && _c.Insights.ShouldSuggest(e))
         {
@@ -102,8 +107,6 @@ public sealed class DetailView : Border
             root.Children.Add(Ui.Btn("Full incident", "small", () => _c.IncidentRequested?.Invoke(r), icon: "")
                 .Also(b => { b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, -6, 0, 0); }));
 
-        if (rows.Count == 1 && e is not null && r.Kind is "event" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
-            root.Children.Add(Section("\uE8B7", "Who started it (top to bottom)", ChainView(lineage)));
 
         if (rows.Count == 1 && e is not null)
         {
@@ -151,18 +154,50 @@ public sealed class DetailView : Border
         return new Border { Classes = { "banner" }, Background = Palette.Tint(color, 0x1C), BorderBrush = Palette.Tint(color, 0x60), Padding = new Thickness(12, 8), Child = body };
     }
 
-    private static Control ChainView(IReadOnlyList<(string Path, string Pid)> lineage)
+    public static Control ChainView(IReadOnlyList<(string Path, string Pid)> lineage, Rec? e = null, string parentGuess = "")
     {
-        var list = Ui.Stack(4);
+        var list = Ui.Stack(0);
+        if (e is not null && ActionBuilder.ParentOf(e).Length == 0 && e.S("parentPid").Length > 0)
+        {
+            var known = parentGuess.Length > 0;
+            list.Children.Add(new Border
+            {
+                BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6),
+                Child = Ui.Stack(1,
+                    Ui.Row(8, Ui.T(known ? Ps.Leaf(parentGuess) : $"Process {e.S("parentPid")}", "", 13, Palette.Text, FontWeight.SemiBold),
+                        Ui.T($"PID {e.S("parentPid")}", "muted").Also(t => t.VerticalAlignment = VerticalAlignment.Center)),
+                    new SelectableTextBlock
+                    {
+                        Text = known ? parentGuess + "  (already closed; name taken from an earlier alert)" : "Already closed: Windows did not record its name, and FreeEDR was not running to see it.",
+                        FontSize = 11, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap,
+                    }),
+            });
+            list.Children.Add(Ui.T("\u2193 started", "muted").Also(t => t.Margin = new Thickness(14, 2, 0, 2)));
+        }
         for (var i = 0; i < lineage.Count; i++)
         {
             var (path, pid) = lineage[i];
             var last = i == lineage.Count - 1;
-            var name = Ui.T((i == 0 ? "" : "\u2514 ") + Ps.Leaf(path) + (pid.Length > 0 ? $"   PID {pid}" : ""), "", 12.5, last ? Palette.Text : Palette.Text2, last ? FontWeight.SemiBold : FontWeight.Normal);
+            var name = Ui.Row(8, Ui.T(Ps.Leaf(path), "", 13, last ? Palette.Danger : Palette.Text, FontWeight.SemiBold));
+            if (pid.Length > 0) name.Children.Add(Ui.T($"PID {pid}", "muted").Also(t => t.VerticalAlignment = VerticalAlignment.Center));
+            if (last) name.Children.Add(Ui.Pill("did this", Palette.Danger));
             var full = new SelectableTextBlock { Text = path, FontSize = 11, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap };
-            var node = Ui.Stack(0, name, full);
-            node.Margin = new Thickness(Math.Min(i, 6) * 14, 0, 0, 0);
-            list.Children.Add(node);
+            list.Children.Add(new Border
+            {
+                BorderBrush = last ? Palette.Danger : Palette.Line, BorderThickness = new Thickness(last ? 2 : 1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6),
+                Background = last ? Palette.Tint(Palette.Danger, 0x18) : null, Child = Ui.Stack(1, name, full),
+            });
+            if (!last) list.Children.Add(Ui.T("\u2193 started", "muted").Also(t => t.Margin = new Thickness(14, 2, 0, 2)));
+        }
+        if (e is not null && IncidentChain.Build(e).FirstOrDefault(n => n.Kind is "file" or "registry" or "network" or "target") is { } touched)
+        {
+            list.Children.Add(Ui.T("\u2193 touched", "muted").Also(t => t.Margin = new Thickness(14, 2, 0, 2)));
+            list.Children.Add(new Border
+            {
+                BorderBrush = Palette.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6),
+                Child = Ui.Stack(1, Ui.T(touched.Title, "", 12.5, Palette.Text, FontWeight.SemiBold),
+                    new SelectableTextBlock { Text = touched.Detail, FontSize = 11, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap }),
+            });
         }
         return list;
     }
@@ -216,7 +251,7 @@ public sealed class DetailView : Border
             {
                 var v = r.Entry!;
                 Add("Package", $"{v.S("package")} {v.S("version")}"); Add("Update to", v.S("fixed")); Add("Worst severity", v.S("severity"));
-                if (v.I("holes") > 1) Add("Known holes", $"{v.I("holes")}: {string.Join(", ", v.Strings("allIds").Take(12))}{(v.Strings("allIds").Count > 12 ? ", ..." : "")}");
+                if (v.I("holes") > 1) Add("Known problems", $"{v.I("holes")}: {string.Join(", ", v.Strings("allIds").Take(12))}{(v.Strings("allIds").Count > 12 ? ", ..." : "")}");
                 else Add("Vulnerability", v.S("cve"));
                 Add("Score", v.S("score")); Add("Summary", v.S("summary"));
                 var cl = RowItem.LocationOf?.Invoke(r);
@@ -254,6 +289,11 @@ public sealed class DetailView : Border
         Add("Program", prog.Length > 0 ? Ps.Leaf(prog) : null);
         Add("Started by", ActionBuilder.ParentOf(e) is { Length: > 0 } par ? Ps.Leaf(par) : null);
         Add("Address", e.S("ip"));
+        if (e.T("destIp"))
+        {
+            Add("Connected to", $"{e.S("destIp")}{(e.T("destPort") ? ":" + e.S("destPort") : "")}{(e.T("destHost") && e.S("destHost") != "-" ? $" ({e.S("destHost")})" : "")}");
+            Add("Owner", e.S("owner").Length > 0 ? e.S("owner") : RowItem.OwnerOf?.Invoke(e.S("destIp")) is { Length: > 0 } o ? o : Lookups.IsPublicIp(e.S("destIp")) ? "Looking it up (internet registry)..." : "Private or local address");
+        }
         if (e.T("ip")) Add("Network", Ip.NetLabel(e.S("ip")));
         Add("User", e.S("user"));
         Add("Threat", e.S("threat"));

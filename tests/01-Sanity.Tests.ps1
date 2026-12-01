@@ -53,10 +53,14 @@ Test 'No credential-theft tool strings in plain text in the sources (antivirus /
     Assert-True (-not $bad.Count) "found in: $($bad -join ', ')"
 }
 
-Test 'Detect-only: no code path stops processes or quarantines files outside the installer' {
-    $hits = @(Get-ChildItem "$Repo\src\Edr.Engine", "$Repo\src\Edr.Control", "$Repo\src\Edr.Tray" -Recurse -Include *.cs -File | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' } |
-        Select-String -Pattern '\.Kill\(true\)|Move-ToQuarantine|Stop-ImageProcesses|TerminateProcess' | Where-Object { $_.Line -notmatch 'p\.Kill\(|try \{ p\.Kill' })
+Test 'Detect-only by default: only the Enforce worker stops a process or locks a file away, behind the per-part switch' {
+    $hits = @(Get-ChildItem "$Repo\src\Edr.Engine", "$Repo\src\Edr.Control", "$Repo\src\Edr.Tray" -Recurse -Include *.cs -File | Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.Name -ne 'Enforce.cs' } |
+        Select-String -Pattern '\.Kill\(true\)|Win32\.Kill\(|Enforcement\.Quarantine\(|Move-ToQuarantine|Stop-ImageProcesses|TerminateProcess' | Where-Object { $_.Line -notmatch 'p\.Kill\(|try \{ p\.Kill' })
     Assert-True (-not $hits.Count) "process kill found: $(($hits | ForEach-Object { "$(Split-Path $_.Path -Leaf):$($_.LineNumber)" }) -join ', ')"
+    $enf = Read-Text "$Repo\src\Edr.Engine\Enforce.cs"
+    Assert-True ($enf.Contains('Cfg.Enforce.On(part)') -and $enf.Contains('Enforcement.Plan(')) 'Enforce.cs must check the per-part switch and the Enforcement plan (never-stop list) before acting'
+    $cfg = Read-Text "$Repo\src\Edr.Core\EdrConfig.cs"
+    Assert-True ($cfg -match 'public bool Realtime \{ get; init; \}\r?\n\s*public bool Malware \{ get; init; \}\r?\n\s*public bool Network \{ get; init; \}') 'every part must start in monitor-only mode (no default true)'
 }
 
 Test 'Installer and uninstaller are symmetric (everything set up outside the folder is undone)' {
@@ -67,6 +71,7 @@ Test 'Installer and uninstaller are symmetric (everything set up outside the fol
         @('EdrPaths.RunValue', 'EdrPaths.RunValue'),
         @('Shortcut(', 'FreeEDR.lnk'),
         @('Defender.ApplyAudit', 'Defender.Restore'),
+        @('Defender.ExcludeOwnPrograms', 'Defender.RemoveOwnExclusions'),
         @('CreateEventSource', 'DeleteEventSource'),
         @('Disable-NetFirewallRule', 'Enable-NetFirewallRule'),
         @('SaveBaseline', 'BaselineFile'),

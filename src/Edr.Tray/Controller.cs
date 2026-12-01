@@ -42,6 +42,7 @@ public sealed class Controller
         Views.RowItem.AppFailure = AppFailureOf;
         Views.RowItem.CveFailure = CveFailureOf;
         Views.RowItem.LocationOf = Locations.Get;
+        Views.RowItem.OwnerOf = ip => State.Inputs.OwnerOf(ip);
         Commands.Slow = () => Say("Still waiting for the administrator step: its confirmation window may still be open, or a download is still running. " +
                                   "FreeEDR tells you the result when it finishes.");
     }
@@ -55,13 +56,16 @@ public sealed class Controller
         else Changed?.Invoke();
     }
 
+    public Action? ShowMessages { get; set; }
+
     public void Say(string msg, bool error = false, string? actionLabel = null, Action? action = null)
     {
+        if (actionLabel is null && ShowMessages is { } show && msg.Contains("All > Messages", StringComparison.Ordinal)) { actionLabel = "Show why"; action = show; }
         if (Snack is not null) Snack(msg, error, actionLabel, action);
         else Notifier?.Show(error ? "FreeEDR: not done" : "FreeEDR", msg, "page|home", []);
     }
 
-    private async Task<bool> Send(IEnumerable<JsonObject?> ops, string title, string question, string yes, bool danger = false, bool undoable = true)
+    private async Task<bool> Send(IEnumerable<JsonObject?> ops, string title, string question, string yes, bool danger = false, bool undoable = true, string? doneText = null)
     {
         var list = ops.Where(o => o is not null).Select(o => o!).ToList();
         if (list.Count == 0) { Say($"{title}: there is nothing to change for this item.", true); return false; }
@@ -73,7 +77,7 @@ public sealed class Controller
         var banned = list.Where(o => o.Str("action") == "block" && o.Str("blade") == "wail2ban").Select(o => o.Str("ip")).ToList();
         var r = await Commands.Ops(list);
         if (r == CommandResult.Done && undoable)
-            Say($"{yes}: done.", false, "Undo", () => UndoLast(beforeX, beforeB, removed, banned).Observe());
+            Say(doneText ?? $"{yes}: done.", false, "Undo", () => UndoLast(beforeX, beforeB, removed, banned).Observe());
         else Say(Commands.Explain(r), r != CommandResult.Done);
         if (r is CommandResult.Done or CommandResult.Incomplete or CommandResult.Unconfirmed) { await Task.Delay(1500); Refresh(); }
         return r == CommandResult.Done;
@@ -121,7 +125,7 @@ public sealed class Controller
                    "  •  If it is ever tricked, hijacked or replaced by malware, FreeEDR stays silent.\n" +
                    (exact is not null ? $"\nSafer: trust only this chain:\n  {exact}" : "");
         string[] choices = exact is not null ? ["Trust this chain", "Trust it all", "Cancel"] : ["Trust it all", "Cancel"];
-        var pick = await Dialogs.Choose("This trusts a lot more than this alert", text, choices);
+        var pick = await Dialogs.Choose("This trusts a lot more than this alert", text, choices, danger: true, dangerIndex: Array.IndexOf(choices, "Trust it all"));
         if (pick < 0 || choices[pick] == "Cancel") return false;
         if (choices[pick] == "Trust this chain") { _exactInstead = true; return true; }
         return true;
@@ -183,9 +187,42 @@ public sealed class Controller
 
     public IEnumerable<Row> AllowedRows() => State.Model is { } m ? m.Sec.Values.SelectMany(s => s.Rows[2]).Where(r => r.Kind == "excl") : [];
 
-    public List<TrayAction> ActionsFor(IReadOnlyList<Row> rows) => ActionBuilder.For(rows, State.Signers.SignerOf,
-        e => Profiles.FindFor(e, State.IsProfileOn, State.Signers), State.ParentAllowed,
-        r => r.Entry is { } v && ActionBuilder.OwnsCve(v, State.CurrentSid, UserProfile), State.IsReviewed, AppFailureOf, Locations.Get);
+    public List<TrayAction> ActionsFor(IReadOnlyList<Row> rows)
+    {
+        var acts = ActionBuilder.For(rows, State.Signers.SignerOf,
+            e => Profiles.FindFor(e, State.IsProfileOn, State.Signers), State.ParentAllowed,
+            r => r.Entry is { } v && ActionBuilder.OwnsCve(v, State.CurrentSid, UserProfile), State.IsReviewed, AppFailureOf, Locations.Get);
+        if (rows is [{ Ev: { } ev }] && EnforcedFor(ev.S("id")) is { } done && (done.T("quarantineId") || done.T("blockedIp")))
+            acts.Insert(0, new TrayAction(ActionKind.RestoreAndTrust, "Restore and trust", Primary: true, Style: "ok"));
+        return acts;
+    }
+
+    public string ParentNameOf(Rec e) => ModelBuilder.ParentGuess(e, State.Inputs.Events);
+
+    public Rec? EnforcedFor(string alertId)
+    {
+        if (alertId.Length == 0) return null;
+        var events = State.Inputs.Events;
+        Rec? hit = null;
+        foreach (var e in events)
+        {
+            if (!Ps.Eq(e.S("blade"), "system")) continue;
+            if (Ps.Eq(e.S("kind"), "enforced") && e.S("alertId") == alertId) hit = e;
+            else if (hit is not null && Ps.Eq(e.S("action"), "restore") && e.S("quarantineId") == hit.S("quarantineId") && hit.T("quarantineId") && Ps.Eq(e.S("severity"), "Info")) hit = null;
+        }
+        return hit;
+    }
+
+    public async Task SetEnforce(string part, bool on)
+    {
+        var name = EnforceConfig.PartName(part);
+        var r = await Commands.Admin(new() { ["action"] = "set-config", ["config"] = new JsonObject { ["enforceMode"] = new JsonObject { [part] = on } }, ["restart"] = false });
+        Say(r == CommandResult.Done
+            ? on ? $"{name} is now enforced: FreeEDR stops what it catches and keeps a copy you can restore." : $"{name} is back to monitor only: FreeEDR only detects and reports."
+            : Commands.Explain(r), r != CommandResult.Done);
+        await Task.Delay(800);
+        Refresh();
+    }
 
     public Locations Locations { get; } = new();
 
@@ -220,9 +257,18 @@ public sealed class Controller
                 break;
             }
             case ActionKind.MarkUnreviewed:
-                State.SetReviewed(EventsOf(same), false);
+            {
+                var evs = EventsOf(same);
+                State.SetReviewed(evs, false);
+                Say(same.Count == 1 ? "Back in Open." : $"{same.Count} items are back in Open.", false, "Undo", () =>
+                {
+                    State.SetReviewed(evs, true);
+                    Say("Undone.");
+                    Refresh();
+                });
                 Refresh();
                 break;
+            }
             case ActionKind.Flag:
             case ActionKind.BanIp:
                 await Flag(same, sec, names);
@@ -260,6 +306,14 @@ public sealed class Controller
             case ActionKind.TrustApp: await SetProfiles(new() { [a.Arg!] = true }); break;
             case ActionKind.BackToDetected: await Back(same, sec, names); break;
             case ActionKind.RemoveAllow: await Back(same, sec, names); break;
+            case ActionKind.RestoreAndTrust:
+            {
+                if (rows.FirstOrDefault()?.Ev is not { } ev || EnforcedFor(ev.S("id")) is not { } done) break;
+                var restore = done.T("blockedIp") ? new JsonObject { ["action"] = "restore", ["ip"] = done.S("blockedIp") } : new JsonObject { ["action"] = "restore", ["id"] = done.S("quarantineId") };
+                var ops = new List<JsonObject?> { restore, ActionBuilder.AllowOp(ev, "default", State.Signers.SignerOf) };
+                await Send(ops, "Restore and trust", "", "Restore and trust", undoable: false);
+                break;
+            }
             case ActionKind.OpenWindowsSecurity:
                 try { Process.Start(new ProcessStartInfo("windowsdefender://threat") { UseShellExecute = true }); }
                 catch (System.ComponentModel.Win32Exception) { Say("Windows Security could not be opened. Open it from the Start menu: Windows Security > Virus & threat protection.", true); }
@@ -401,8 +455,16 @@ public sealed class Controller
             _ => $"Flag as threat:\n{names}\n\nIt moves to Flagged. FreeEDR does not stop it; use \"Scan with Microsoft Defender\" to remove it.",
         };
         var verb = sec == "wail2ban" ? "Ban IP" : "Flag as threat";
-        if (await Send(ops, verb, q, verb, danger: sec == "wail2ban"))
+        if (await Send(ops, verb, q, verb, danger: sec == "wail2ban", doneText: NotYouText(rows, sec, blocks)))
             State.SetReviewed(EventsOf(rows), true);
+    }
+
+    public static string? NotYouText(IReadOnlyList<Row> rows, string sec, bool blocks)
+    {
+        if (rows.Count != 1 || !rows[0].Pinned) return null;
+        var answer = sec == "wail2ban" ? (blocks ? "Marked as not you and banned." : "Marked as not you. The ban starts once blocking is on.") : "Marked as not you.";
+        var todo = Hints.For(rows[0].Ev).Do;
+        return todo.Length > 0 ? $"{answer} Next: {ModelBuilder.Short(todo, 220)}" : $"{answer} Open the full incident to see what to do next.";
     }
 
     private async Task Allow(List<Row> rows, string sec, string variant, string names)
@@ -586,7 +648,7 @@ public sealed class Controller
                 foreach (var v in entries) State.AddHistory("cve", v.S("id"), v);
                 _cveFailures.Remove(key);
                 job.Result = $"{pkg} is now {ver}. Fixed.";
-                Say($"{pkg} updated to {ver}: its security holes are closed.");
+                Say($"{pkg} updated to {ver}: its security problems are fixed.");
                 Refresh();
                 return;
             }
@@ -1168,6 +1230,14 @@ public sealed class Controller
         var target = File.Exists(log) ? log : (Path.GetDirectoryName(log) is { } d && Directory.Exists(d) ? d : State.Paths.DataDir);
         if (!Shell.ShowInExplorer(target)) Say("The logs folder does not exist yet.", true);
     }
+
+    public void OpenProtectionHistory()
+    {
+        try { Process.Start(new ProcessStartInfo("windowsdefender://threathistory") { UseShellExecute = true }); }
+        catch (System.ComponentModel.Win32Exception) { Say("Windows Security could not be opened. Open it from the Start menu: Windows Security > Virus & threat protection > Protection history.", true); }
+    }
+
+    public void OpenReleasePage() => Shell.OpenUrl($"https://github.com/{AppRelease.Repo}/releases/latest");
 
     public void OpenEngineLog()
     {

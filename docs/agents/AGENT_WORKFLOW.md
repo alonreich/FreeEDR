@@ -194,7 +194,7 @@ that release signed with the **old** certificate, then sign later releases with 
 ## 4. Test bundle (`tests\`, Windows PowerShell 5.1 runner)
 | Suite | What it checks |
 |---|---|
-| `01-Sanity` | data files and projects, build/installer consistency, no PowerShell product scripts, encodings, Sysmon template, no credential-tool strings, detect-only (no process kill), installer ↔ uninstaller symmetry, manifests, documentation routing |
+| `01-Sanity` | data files and projects, build/installer consistency, no PowerShell product scripts, encodings, Sysmon template, no credential-tool strings, process stops only in the Enforce worker, installer ↔ uninstaller symmetry, manifests, documentation routing |
 | `02-Unit` | C#: every class in `src\Edr.Core.Tests` (named classes first, the rest reported per class by `Add-RemainingCSharpResults` in `TestKit.ps1`): rules and validation (`PatternRules`, `Ip`, `EdrConfig`), durable files (`JsonFile`, `EventWriter`, `CommandDrop`), golden dashboard models, engine internals (OSV parsing, CSV, Wail2Ban counting and ban lengths), pipe / drop-file / sandbox hardening, settings and backups, releases and updates, and the per-round audit classes (`QaRound*`, `ArchitectureAudit*`, `UiAudit*`, `SecurityHygieneTests`) |
 | `03-FalsePositive` | C#: the Sysmon rules against everyday and attack command lines (`process-corpus.json`), the engine's allow decisions |
 | `04-PenTest` | C#: own-process trust spoofing, command-channel abuse, CVE-update injection, damaged settings files. Live (unelevated): program/settings folders not writable, inbox refuses forbidden requests, the helper refuses to run unelevated |
@@ -207,8 +207,10 @@ Visual checks without installing: tray `--dev --root "C:\Program Files\FreeEDR" 
 `FreeEDR-Installer.exe --screenshot <dir>` (renders its three pages, installs nothing).
 
 ## 5. Design rules for every change
-* **Detect-only.** Never add code that stops a process or moves/deletes a user's file. Wail2Ban's firewall bans are the one
-  automatic enforcement, behind `wail2ban.block`; the only other one is a port the user closes from an open-port alert
+* **Monitor-only by default.** Only `Edr.Engine\Enforce.cs` may stop a process or lock a file away, and only behind the
+  per-part `enforceMode` switch (owner decision 2026-11-30; plan in `Edr.Core\Enforcement`: never core Windows, FreeEDR or
+  Microsoft-signed Windows files, restorable quarantine, 5 actions a minute then the part trips back to monitor). Other
+  enforcement: Wail2Ban's firewall bans behind `wail2ban.block`, and a port the user closes from an open-port alert
   (`close-door`, owner decision 2026-11-25, after a plain warning; undone by `open-door` and the uninstaller).
 * The engine runs as SYSTEM and must never stop: wrap new work in `Engine.Safely` and keep slow work out of the event path
   (background task or worker, bounded queues). The main loop never starts a child process: post it to

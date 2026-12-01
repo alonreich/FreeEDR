@@ -76,7 +76,7 @@ public class UiAudit9Tests
         var start = s.IndexOf("private async Task RestorePersonalDefaults()", StringComparison.Ordinal);
         var body = s[start..s.IndexOf("private void SyncYou()", start, StringComparison.Ordinal)];
         Assert.DoesNotContain("UpdateCheck", body);
-        foreach (var want in new[] { "NotifyLevel", "Theme", "QuietProcesses", "ClearSecrets", "AiProvider", "Compact" }) Assert.Contains($"_c.Prefs.{want} =", body);
+        foreach (var want in new[] { "NotifyLevel", "Theme", "QuietProcesses", "ClearSecrets", "AiProvider", "Size" }) Assert.Contains($"_c.Prefs.{want} =", body);
     }
 
     [Fact]

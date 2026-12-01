@@ -649,3 +649,27 @@ bundled pwsh is covered for *System File Execution Location Anomaly*. (8) Sigma 
 Info. (9) Trust audit events keep their title. (10)/(11) No "Move to" labels; short labels and tips. (12) Owner decision:
 keep reporting, no suppression: testhost Run-key (own project folder is trusted), Run key from Downloads, log cleared,
 RDP open on Public, Defender CFA audit for the owner's dev app, VPN-connected info. (13) Runtime GUI checks: see STATUS.
+
+## 12. Owner decisions 2026-11-30: Enforce, speed, noise
+
+* **Enforce (replaces "detect-only" as a hard rule).** Running programs, Malware and Network & sign-ins each get a
+  Monitor / Enforce switch next to Pause (`enforceMode`, UAC + helper confirmation like Pause). Default: every part in
+  monitor only. Enforce ends the caught program and locks its file away (restorable, *Restore and trust*); network
+  Enforce blocks the threat-list address outbound. Acts only on needs-you, non-pinned alerts (Act now / Check, never FYI
+  or "Was this you?"). Never stopped: core Windows processes, FreeEDR, Microsoft-signed files under the Windows folder; a
+  misused Windows tool (PowerShell, cmd, mshta, rundll32 ...) has only that run ended and its file is never moved. More
+  than 5 actions in a minute: the part trips back to monitor with a High alert. Windows log check stays monitor only.
+* **Speed.** The two Defender ASR rules that ask the cloud about program starts (prevalence/age, advanced ransomware) and
+  Controlled folder access are no longer part of the default audit; they are the opt-in `deep` mode. A timed on/off test
+  was not possible from an unelevated session; the choice rests on how these checks work (a cloud lookup per program
+  start, a check per write into a protected folder) and on the audit events they produce.
+* **Engine removed by Defender.** A machine-learning detection of the unsigned engine can quarantine it and delete the
+  service. Decided: code signing (SignPath, pending owner steps), a narrow Defender exclusion of the exact engine path
+  (recorded, removed on uninstall; an exception to "never lower a Windows protection setting"), and a plain explanation
+  in the dashboard instead of *Restart engine*.
+* **Noise.** Product defaults: the same command line already seen from a signed parent is probably fine; a
+  Microsoft-signed test runner writing a Run key into a Temp test folder is Info (replaces §11 (12) "keep reporting" for
+  testhost Run keys); text-search tools are never "tampering"; health hiccups need 10 minutes before an alert. Tray icon:
+  red only for Act now, yellow only for "Was this you?"; no pop-up for probably-fine alerts. A specific program or
+  address of one PC (an own app, an own VPN address) stays a per-PC *Trust*. "Log cleared" stays "Was this you?". Python
+  security problems: one event per package.

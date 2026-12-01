@@ -26,6 +26,24 @@ public sealed record ClipboardConfig
     public bool Watch { get; init; } = true;
 }
 
+public sealed record EnforceConfig
+{
+    public static readonly string[] Parts = ["realtime", "malware", "network"];
+
+    public bool Realtime { get; init; }
+    public bool Malware { get; init; }
+    public bool Network { get; init; }
+
+    public bool On(string part) => part switch { "realtime" => Realtime, "malware" => Malware, "network" => Network, _ => false };
+
+    public static string PartOfBlade(string blade) => blade.ToLowerInvariant() switch
+    {
+        "realtime" => "realtime", "ioc" or "yara" or "sweep" or "malware" => "malware", "network" => "network", _ => "",
+    };
+
+    public static string PartName(string part) => part switch { "realtime" => "Running programs", "malware" => "Malware", "network" => "Network & sign-ins", _ => part };
+}
+
 public sealed partial record EdrConfig
 {
     public const string DefaultFeed = "https://raw.githubusercontent.com/Neo23x0/signature-base/master/iocs/hash-iocs.txt";
@@ -41,6 +59,7 @@ public sealed partial record EdrConfig
     public Wail2BanConfig Wail2Ban { get; init; } = new();
     public NetworkConfig Network { get; init; } = new();
     public ClipboardConfig Clipboard { get; init; } = new();
+    public EnforceConfig Enforce { get; init; } = new();
 
     public bool FeedKeyHidden { get; private init; }
 
@@ -110,7 +129,7 @@ public sealed partial record EdrConfig
             QuietProcesses = o["quietProcesses"] is JsonArray qp ? qp.Select(Ps.Str).Where(s => s.Length > 0).ToList() : d.QuietProcesses,
             IocFeedUrl = IsValidFeed(o.Str("iocFeedUrl")) ? o.Str("iocFeedUrl") : d.IocFeedUrl,
             SigmaLookback = LookbackRx().IsMatch(o.Str("sigmaLookback")) ? o.Str("sigmaLookback") : d.SigmaLookback,
-            DefenderMode = o.Str("defenderMode") is "audit" or "untouched" ? o.Str("defenderMode") : d.DefenderMode,
+            DefenderMode = IsDefenderMode(o.Str("defenderMode")) ? o.Str("defenderMode") : d.DefenderMode,
             AllowProfilesInitialized = o.Truthy("allowProfilesInitialized"),
             ProfilesOffered = o["profilesOffered"] is JsonArray po ? po.Select(Ps.Str).Where(s => s.Length is > 0 and < 64).Distinct().ToList() : d.ProfilesOffered,
             InstalledAt = o.Str("installedAt"),
@@ -141,6 +160,7 @@ public sealed partial record EdrConfig
         },
         ["network"] = new JsonObject { ["watch"] = Network.Watch, ["update"] = Network.Update, ["lookup"] = Network.Lookup },
         ["clipboard"] = new JsonObject { ["watch"] = Clipboard.Watch },
+        ["enforceMode"] = new JsonObject { ["realtime"] = Enforce.Realtime, ["malware"] = Enforce.Malware, ["network"] = Enforce.Network },
     };
 
     private static EdrConfig WithSwitches(EdrConfig c, JsonObject o)
@@ -156,6 +176,16 @@ public sealed partial record EdrConfig
                 },
             };
         if (o["clipboard"] is JsonObject cb && cb.ContainsKey("watch")) c = c with { Clipboard = new ClipboardConfig { Watch = cb.Truthy("watch") } };
+        if (o["enforceMode"] is JsonObject en)
+            c = c with
+            {
+                Enforce = new EnforceConfig
+                {
+                    Realtime = en.ContainsKey("realtime") ? en.Truthy("realtime") : c.Enforce.Realtime,
+                    Malware = en.ContainsKey("malware") ? en.Truthy("malware") : c.Enforce.Malware,
+                    Network = en.ContainsKey("network") ? en.Truthy("network") : c.Enforce.Network,
+                },
+            };
         return c;
     }
 
@@ -198,7 +228,7 @@ public sealed partial record EdrConfig
         var feed = req.Str("iocFeedUrl");
         if (feed.Length > 0 && feed != IocFeedUrl && feed != RedactUrl(IocFeedUrl) && !feed.Contains(Hidden, StringComparison.Ordinal) && IsValidFeed(feed))
             c = c with { IocFeedUrl = feed, FeedKeyHidden = false };
-        if (req.Str("defenderMode") is "audit" or "untouched") c = c with { DefenderMode = req.Str("defenderMode") };
+        if (IsDefenderMode(req.Str("defenderMode"))) c = c with { DefenderMode = req.Str("defenderMode") };
         if (req["wail2ban"] is JsonObject w)
         {
             var o = c.Wail2Ban;
@@ -326,6 +356,10 @@ public sealed partial record EdrConfig
         if (t.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) t = t[..^4].Trim();
         return t;
     }
+
+    public static bool IsDefenderMode(string s) => s is "audit" or "deep" or "untouched";
+
+    public bool DefenderAudits => DefenderMode is "audit" or "deep";
 
     public static bool IsTime(string s) => TimeRx().IsMatch(s) && TimeSpan.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, out var t) && t < TimeSpan.FromDays(1);
 

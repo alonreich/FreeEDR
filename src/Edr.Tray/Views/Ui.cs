@@ -47,10 +47,24 @@ public static class Palette
     public static readonly SolidColorBrush ModIntrusion = Themed("#ECC07A", "#734700");
     public static readonly SolidColorBrush ModUpdates = Themed("#C3CCDC", "#404C64");
 
+    public static bool IsHighContrast { get; private set; }
+
     public static void Apply(bool light)
     {
         IsLight = light;
+        IsHighContrast = false;
         foreach (var (b, dark, lt) in All) b.Color = light ? lt : dark;
+    }
+
+    public static void ApplyHighContrast(Color window, Color text, Color highlight, Color highlightText, Color link)
+    {
+        IsHighContrast = true;
+        IsLight = (window.R + window.G + window.B) / 3 > 128;
+        foreach (var b in new[] { Bg, Sidebar, Surface }) b.Color = window;
+        foreach (var b in new[] { Line, Text, Text2, Muted, OkButtonText, DangerButtonText, ErrorText }) b.Color = text;
+        foreach (var b in new[] { Accent, Ok, Warn, Danger, Paused, Info, SevHigh, ModLive, ModMalware, ModDefender, ModSigma, ModIntrusion, ModUpdates }) b.Color = link;
+        foreach (var b in new[] { BadgeNeutral, BadgeWarn }) b.Color = highlight;
+        PrimaryButtonText.Color = highlightText;
     }
 
     public static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
@@ -253,8 +267,8 @@ public sealed class RowItem(Row row)
         "fail" => Row.PlainTitle.Length > 0 ? Row.PlainTitle : $"{Row.Cols.ElementAtOrDefault(1)}  -  {Row.Cols.ElementAtOrDefault(2)}",
         "ban" or "banhist" => Row.Cols.ElementAtOrDefault(1) ?? "",
         "cve" => Row.Entry?.I("holes") > 1
-            ? $"{Row.Entry.S("package")} {Row.Entry.S("version")}: {Row.Entry.I("holes")} known security holes"
-            : $"{Row.Entry?.S("package")} {Row.Entry?.S("version")}: known security hole {Row.Entry?.S("cve")}",
+            ? $"{Row.Entry.S("package")} {Row.Entry.S("version")}: {Row.Entry.I("holes")} security problems"
+            : $"{Row.Entry?.S("package")} {Row.Entry?.S("version")}: security problem {Row.Entry?.S("cve")}",
         "hist" => Row.Entry?.T("cve") == true ? $"{Row.Entry.S("cve")} in {Row.Entry.S("package")}" : Row.Entry?.S("name") ?? "",
         "app" => Row.Entry?.S("process") ?? "",
         "hidden" => Row.EntryId ?? "",
@@ -266,6 +280,7 @@ public sealed class RowItem(Row row)
     public static Func<Row, WingetFailure?>? AppFailure { get; set; }
     public static Func<Row, string?>? CveFailure { get; set; }
     public static Func<Row, ItemLocation?>? LocationOf { get; set; }
+    public static Func<string, string>? OwnerOf { get; set; }
 
     public string Location => LocationOf?.Invoke(Row)?.Text ?? "";
 
@@ -291,7 +306,7 @@ public sealed class RowItem(Row row)
                 case "cve":
                     return CveFailure?.Invoke(Row) is { } why
                         ? $"Last update failed: {why}"
-                        : $"Update to {Row.Entry?.S("fixed")} to close {(Row.Entry?.I("holes") > 1 ? "all of them" : "it")}  -  worst: {Row.Entry?.S("summary")}";
+                        : $"Update to {Row.Entry?.S("fixed")} to close {(Row.Entry?.I("holes") > 1 ? "all of them" : "it")}  -  {Row.Entry?.S("summary")}";
                 case "hist": return "Updating - the next check confirms it";
                 case "app":
                 {
@@ -324,7 +339,7 @@ public sealed class RowItem(Row row)
 
     public string Verdict => Row.Muted ? "" : Row.Verdict;
 
-    public string Time => Row.Kind is "excl" ? Row.Entry?.S("added") ?? "" : Row.Time;
+    public string Time => Row.Kind is "excl" ? Row.Entry?.S("added") ?? "" : Row.Ev is { } ev && Row.Kind is "event" or "defender" or "fail" ? ModelBuilder.WhenOf(ev) : Row.Time;
     public string Severity => Row.Kind is "cve" or "event" or "defender" or "sys" ? (Row.Ev?.S("severity") is { Length: > 0 } s ? s : Row.Sev) : Row.Sev;
 }
 
@@ -370,6 +385,10 @@ public sealed class RowView : Border
         _title.Text = ModelBuilder.Short(it.Title, 200);
         _sub.Text = ModelBuilder.Short(it.Subtitle, 260);
         _sub.IsVisible = it.Subtitle.Length > 0;
+        var lineage = it.Row.Ev is { } ev && it.Row.Kind is "event" or "defender" or "fail" ? ActionBuilder.Lineage(ev) : [];
+        ToolTip.SetTip(_sub, lineage.Count > 0
+            ? "Who started it, top to bottom:\n" + string.Join("\n", lineage.Select((x, i) => $"{new string(' ', i * 2)}{(i == 0 ? "" : "└ ")}{x.Path}{(x.Pid.Length > 0 ? $"  (PID {x.Pid})" : "")}"))
+            : it.Subtitle.Length > 60 ? it.Subtitle : null);
         var where = it.Location;
         _path.Text = where.Length > 0 ? "📁 " + where : "";
         _path.IsVisible = where.Length > 0;
@@ -435,5 +454,55 @@ public sealed class Masonry : Panel
             heights[i] += c.DesiredSize.Height + Gap;
         }
         return finalSize;
+    }
+}
+
+public sealed class ChoiceChip : RadioButton
+{
+    protected override Type StyleKeyOverride => typeof(ToggleButton);
+
+    public ChoiceChip(string label)
+    {
+        Content = label;
+        Classes.Add("chip");
+        Avalonia.Automation.AutomationProperties.SetName(this, label);
+    }
+
+    protected override void OnKeyDown(Avalonia.Input.KeyEventArgs e)
+    {
+        var step = e.Key switch { Avalonia.Input.Key.Left or Avalonia.Input.Key.Up => -1, Avalonia.Input.Key.Right or Avalonia.Input.Key.Down => 1, _ => 0 };
+        if (step != 0 && Parent is Panel p)
+        {
+            var chips = p.Children.OfType<ChoiceChip>().Where(c => c.IsVisible && c.IsEnabled).ToList();
+            var i = chips.IndexOf(this);
+            if (i >= 0 && chips.Count > 1)
+            {
+                var next = chips[(i + step + chips.Count) % chips.Count];
+                next.IsChecked = true;
+                next.Focus(Avalonia.Input.NavigationMethod.Directional);
+                e.Handled = true;
+                return;
+            }
+        }
+        base.OnKeyDown(e);
+    }
+}
+
+public sealed class ChoiceGroup : StackPanel
+{
+    public ChoiceGroup(params ChoiceChip[] chips)
+    {
+        Orientation = Orientation.Horizontal;
+        Spacing = 6;
+        foreach (var c in chips) Children.Add(c);
+    }
+
+    protected override Avalonia.Automation.Peers.AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed class Peer(ChoiceGroup owner) : Avalonia.Automation.Peers.ControlAutomationPeer(owner)
+    {
+        protected override Avalonia.Automation.Peers.AutomationControlType GetAutomationControlTypeCore() => Avalonia.Automation.Peers.AutomationControlType.Group;
+        protected override bool IsControlElementCore() => true;
+        protected override bool IsContentElementCore() => true;
     }
 }

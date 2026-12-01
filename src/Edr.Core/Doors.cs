@@ -9,6 +9,7 @@ public static class Doors
         (3389, "Remote Desktop"), (445, "File sharing (SMB)"), (139, "File sharing (NetBIOS)"), (5985, "Windows Remote Management"),
         (5986, "Windows Remote Management (HTTPS)"), (22, "SSH"), (23, "Telnet"), (21, "FTP"), (5900, "VNC remote control"),
         (3306, "MySQL database"), (1433, "SQL Server database"), (5432, "PostgreSQL database"),
+        (5901, "VNC remote control"), (7070, "AnyDesk remote control"), (5938, "TeamViewer remote control"), (21118, "RustDesk remote control"),
     ];
 
     public const string RulePrefix = "FreeEDR closed door:";

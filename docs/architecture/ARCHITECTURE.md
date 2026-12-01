@@ -39,8 +39,9 @@ each of them except the per-account notification registration, which is harmless
         ├─ inbox\*.json (resume, scan-now)
         └─ clipboard check (own thread) ── pipe "clipboard" finding ──► engine writes the alert
 ```
-* **Detect-only.** No FreeEDR program stops processes or moves files. Wail2Ban's inbound firewall rules are the one
-  enforcement, switchable to report-only (`wail2ban.block`).
+* **Monitor-only by default.** Only the engine's Enforce worker (`Edr.Engine\Enforce.cs`) stops a process, locks a file
+  away (admin-only `data\enforce-quarantine\`) or adds an outbound block, and only for a part the user switched to Enforce
+  (UAC + helper confirmation). Wail2Ban's inbound firewall rules are switchable to report-only (`wail2ban.block`).
 * **Backend and frontend are separate processes.** The engine (service, SYSTEM) never depends on a dashboard: a crashed
   or hung dashboard cannot stop it; Windows restarts the service on failure, and Windows restarts a crashed or hung
   dashboard (`RegisterApplicationRestart`; a deliberate exit or an installer stop does not). When the dashboard cannot

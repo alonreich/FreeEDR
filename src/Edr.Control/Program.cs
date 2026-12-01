@@ -137,11 +137,11 @@ internal static partial class Program
         if (defenderChanged)
         {
             var baseline = JsonFile.ReadObject(paths.BaselineFile);
-            var notes = cfg.DefenderMode == "audit"
-                ? Defender.ApplyAudit(baseline, Defender.GameExes())
+            var notes = cfg.DefenderAudits
+                ? Defender.ApplyAudit(baseline, cfg.DefenderMode == "deep" ? Defender.GameExes() : [], cfg.DefenderMode == "deep")
                 : Defender.Restore(baseline, JsonFile.ReadObject(paths.ManagedFile), []);
             foreach (var n in notes) log.Info($"Defender ({cfg.DefenderMode}): {n}");
-            EngineNote.Send(paths, "Info", cfg.DefenderMode == "audit" ? "Microsoft Defender: audit mode applied" : "Microsoft Defender: FreeEDR's settings removed",
+            EngineNote.Send(paths, "Info", cfg.DefenderAudits ? (cfg.DefenderMode == "deep" ? "Microsoft Defender: deep audit applied" : "Microsoft Defender: audit mode applied") : "Microsoft Defender: FreeEDR's settings removed",
                 detail: string.Join("\n", notes));
         }
         if (restart) RestartEngine();

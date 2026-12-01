@@ -22,6 +22,10 @@ public sealed class TrayState
 
     public IReadOnlyList<Rec> NewEvents => _newEvents;
 
+    public EngineProblem? EngineProblem => _engineProblem;
+    private volatile EngineProblem? _engineProblem;
+    private DateTime _diagnosedAt = DateTime.MinValue;
+
     private readonly Lock _gate = new();
     private readonly Lock _refreshGate = new();
     private readonly EdrInputs _work = new();
@@ -71,6 +75,7 @@ public sealed class TrayState
     {
         var fresh = new List<Rec>();
         ReadChanged(fresh);
+        Diagnose();
         EdrInputs snapshot;
         lock (_gate)
         {
@@ -89,6 +94,15 @@ public sealed class TrayState
         _overall = ModelBuilder.GetOverall(model, snapshot.Status, DateTime.Now);
         _newEvents = fresh;
         return true;
+    }
+
+    private void Diagnose()
+    {
+        if (ModelBuilder.EngineAlive(_work.Status, DateTime.Now)) { _engineProblem = null; return; }
+        if (DateTime.Now - _diagnosedAt < TimeSpan.FromMinutes(1) && _engineProblem is not null) return;
+        _diagnosedAt = DateTime.Now;
+        try { _engineProblem = EngineDiagnosis.Diagnose(Paths); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { _engineProblem = EngineDiagnosis.Explain(true, true, null); }
     }
 
     private static DateTime Stamp(string path) => File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
@@ -118,6 +132,7 @@ public sealed class TrayState
         if (Changed(Paths.ReadableCveFile)) { w.Cve = EdrInputs.ReadJson(Paths.ReadableCveFile); Dirty = true; }
         if (Changed(Paths.ScanResultFile)) { w.ScanResult = EdrInputs.ReadJson(Paths.ScanResultFile); Dirty = true; }
         if (Changed(Paths.ExclusionsFile)) { w.Exclusions = EdrInputs.ReadExclusions(Paths.ExclusionsFile); Dirty = true; }
+        if (Changed(Paths.NetOwnersFile)) { w.Owners = EdrInputs.ReadJson(Paths.NetOwnersFile); Dirty = true; }
         if (Changed(Paths.BlocklistFile)) { w.Blocks = EdrInputs.ReadJson(Paths.BlocklistFile)?.Recs("items").ToList() ?? []; Dirty = true; }
         if (Changed(Paths.ConfigFile, out var cfgStamp))
         {

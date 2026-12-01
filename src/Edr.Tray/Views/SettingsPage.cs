@@ -43,21 +43,22 @@ public sealed class SettingsPage : UserControl
     private readonly WrapPanel _quietChips = new() { Orientation = Orientation.Horizontal };
     private readonly StackPanel _gameSuggestions = new() { Spacing = 6, IsVisible = false };
     private readonly ComboBox _runningAppsCombo = new() { Width = 240, PlaceholderText = "Pick a running app..." };
-    private readonly TextBox _quietCustom = new() { PlaceholderText = "Type program name (e.g. obs64*)...", Width = 200 };
+    private readonly TextBox _quietCustom = new() { PlaceholderText = "Program name, like obs64*", Width = 200 };
     private readonly TextBlock _quietErrorText = new() { Foreground = Palette.ErrorText, FontSize = 11.5, IsVisible = false, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560 };
     private readonly TextBlock _learning = Ui.T("", "muted").Also(t => { t.TextWrapping = Avalonia.Media.TextWrapping.Wrap; t.MaxWidth = 560; });
     private readonly Field _quietField;
 
-    private readonly ToggleButton _sizeBig = new() { Content = "Comfortable (bigger)", Classes = { "chip" } };
-    private readonly ToggleButton _sizeSmall = new() { Content = "Compact", Classes = { "chip" } };
-    private readonly ToggleButton _themeSystem = new() { Content = "Same as Windows", Classes = { "chip" } };
-    private readonly ToggleButton _themeDark = new() { Content = "Dark", Classes = { "chip" } };
-    private readonly ToggleButton _themeLight = new() { Content = "Light", Classes = { "chip" } };
+    private readonly ChoiceChip _sizeNormal = new("Normal");
+    private readonly ChoiceChip _sizeSmall = new("Compact");
+    private readonly ChoiceChip _sizeLarge = new("Large");
+    private readonly ChoiceChip _themeSystem = new("Same as Windows");
+    private readonly ChoiceChip _themeDark = new("Dark");
+    private readonly ChoiceChip _themeLight = new("Light");
     private readonly ComboBox _aiCombo = new() { MinWidth = 220, ItemsSource = ExplainPrompt.Providers.Select(p => p.Name).ToList() };
 
-    private readonly ToggleButton _notifyCrit = new() { Content = "Critical only", Classes = { "chip" } };
-    private readonly ToggleButton _notifyImp = new() { Content = "Important (recommended)", Classes = { "chip" } };
-    private readonly ToggleButton _notifyAll = new() { Content = "All alerts", Classes = { "chip" } };
+    private readonly ChoiceChip _notifyCrit = new("Critical only");
+    private readonly ChoiceChip _notifyImp = new("Important (recommended)");
+    private readonly ChoiceChip _notifyAll = new("All alerts");
 
     public bool HasUnsaved => _form?.Changes().Count > 0;
 
@@ -75,7 +76,7 @@ public sealed class SettingsPage : UserControl
         dock.Children.Add(_scroll);
         Content = dock;
 
-        _clearSearch = Ui.Btn("✕", "ghost small", () => _search.Text = "", tip: "Clear search query");
+        _clearSearch = Ui.Btn("✕", "ghost small", () => _search.Text = "", tip: "Clear search");
         _clearSearch.IsVisible = false;
         AutomationProperties.SetName(_search, "Search all settings");
         _search.TextChanged += (_, _) =>
@@ -157,7 +158,7 @@ public sealed class SettingsPage : UserControl
     {
         if (_form is null) return;
         if (_form.CanSave) await Save();
-        else if (_form.HasChanges) _c.Say("Cannot save: please fix the fields marked in red.", true);
+        else if (_form.HasChanges) _c.Say($"Not saved. Fix: {_form.ErrorLabels()}.", true);
         else _c.Say("No changes to save.", false);
     }
 
@@ -204,7 +205,7 @@ public sealed class SettingsPage : UserControl
         if (f is not null) line.Children.Add(f.DefaultLink);
         if (line.Children.Count > 0) right.Children.Add(line);
         foreach (var b in below) { b.HorizontalAlignment = HorizontalAlignment.Left; right.Children.Add(b); }
-        if (f is not null) right.Children.Add(f.ErrorText);
+        if (f is not null) { f.Input = input; f.Label = label; f.Tip = tip; right.Children.Add(f.ErrorText); }
         Grid.SetColumn(right, 1);
         g.Children.Add(right);
         g.Tag = $"{label} {tip}";
@@ -220,14 +221,24 @@ public sealed class SettingsPage : UserControl
         public Button DefaultLink { get; } = new() { Content = "Default", Classes = { "link" }, VerticalAlignment = VerticalAlignment.Center };
         public TextBlock ErrorText { get; } = new() { Foreground = Palette.ErrorText, FontSize = 11.5, IsVisible = false, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560 };
 
-        public Field() => ToolTip.SetTip(DefaultLink, "Put back the out-of-the-box value");
+        public Control? Input { get; set; }
+        public string Label { get; set; } = "";
+        public string Tip { get; set; } = "";
+
+        public Field()
+        {
+            ToolTip.SetTip(DefaultLink, "Put back the out-of-the-box value");
+            AutomationProperties.SetLiveSetting(ErrorText, AutomationLiveSetting.Polite);
+        }
 
         public void Update()
         {
             DefaultLink.IsVisible = !IsDefault();
+            if (Label.Length > 0) AutomationProperties.SetName(DefaultLink, $"Default: {Label}");
             var e = Error();
             ErrorText.Text = e;
             ErrorText.IsVisible = e.Length > 0;
+            if (Input is not null) AutomationProperties.SetHelpText(Input, e.Length > 0 ? $"{e} {Tip}" : Tip);
         }
     }
 
@@ -260,7 +271,7 @@ public sealed class SettingsPage : UserControl
                 Ui.Btn("Forensics (Velociraptor)", "", () => _c.OpenForensics().Observe(), icon: "", tip: "Starts Velociraptor (administrator approval) and opens it in your browser."))));
         items.Add(Section("", "Help", "How FreeEDR works.",
             Ui.Wrap(
-                Ui.Btn("User guide", "", _c.OpenUserGuide, icon: "", tip: "Opens the FreeEDR user documentation guide."),
+                Ui.Btn("User guide", "", _c.OpenUserGuide, icon: "", tip: "Open the user guide"),
                 Ui.Btn("Show the welcome tour", "", () => App.Instance?.ShowWelcome(), icon: "", tip: "The welcome screen again."))));
         items.Add(DangerZone());
         var st = _c.State.Status;
@@ -307,10 +318,15 @@ public sealed class SettingsPage : UserControl
 
     private readonly ToggleSwitch _clearSecrets = new() { OnContent = "On", OffContent = "Off" };
 
+    private readonly ToggleSwitch _autoCve = new() { OnContent = "On: install fixes by themselves", OffContent = "Off: ask me" };
+    private readonly ToggleSwitch _autoApps = new() { OnContent = "On: update apps by themselves", OffContent = "Off: ask me" };
+
     private Control AutoSection()
     {
-        var cve = new ToggleSwitch { IsChecked = _c.Prefs.AutoCve, OnContent = "On: install fixes by themselves", OffContent = "Off: ask me" };
-        var apps = new ToggleSwitch { IsChecked = _c.Prefs.AutoApps, OnContent = "On: update apps by themselves", OffContent = "Off: ask me" };
+        var cve = _autoCve;
+        var apps = _autoApps;
+        cve.IsChecked = _c.Prefs.AutoCve;
+        apps.IsChecked = _c.Prefs.AutoApps;
         cve.IsCheckedChanged += (_, _) => { if (_c.Prefs.AutoCve != (cve.IsChecked == true)) { _c.Prefs.AutoCve = cve.IsChecked == true; _c.Say(_c.Prefs.AutoCve ? "Security fixes now install by themselves." : "Security fixes wait for you again."); } };
         apps.IsCheckedChanged += (_, _) => { if (_c.Prefs.AutoApps != (apps.IsChecked == true)) { _c.Prefs.AutoApps = apps.IsChecked == true; _c.Say(_c.Prefs.AutoApps ? "Apps now update by themselves." : "App updates wait for you again."); } };
         var chips = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -321,7 +337,12 @@ public sealed class SettingsPage : UserControl
             foreach (var id in _c.Prefs.AutoSkip)
             {
                 var keep = id;
-                chips.Children.Add(Ui.Btn($"{id}  \u2715", "small", () => { _c.Prefs.AutoSkip = _c.Prefs.AutoSkip.Where(x => !Ps.Eq(x, keep)).ToList(); Chips(); }, tip: "Remove from this list").Also(b => b.Margin = new Thickness(0, 0, 6, 6)));
+                chips.Children.Add(Ui.Btn($"{id}  \u2715", "small", () =>
+                {
+                    _c.Prefs.AutoSkip = _c.Prefs.AutoSkip.Where(x => !Ps.Eq(x, keep)).ToList();
+                    Chips();
+                    _c.Say($"Removed {keep}: it updates by itself again.", false, "Undo", () => { if (!_c.Prefs.AutoSkip.Any(x => Ps.Eq(x, keep))) _c.Prefs.AutoSkip = [.. _c.Prefs.AutoSkip, keep]; Chips(); });
+                }, tip: $"Remove {keep}").Also(b => { b.Margin = new Thickness(0, 0, 6, 6); AutomationProperties.SetName(b, $"Remove {keep}"); }));
             }
             if (chips.Children.Count == 0) chips.Children.Add(Ui.T("None: every app is updated.", "muted"));
         }
@@ -336,8 +357,8 @@ public sealed class SettingsPage : UserControl
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddSkip(); e.Handled = true; } };
         Chips();
         return Section("\uE895", "Automatic updates", "Your account only. Applies at once. You are always told what was updated, and what failed and why.",
-            Row("Security fixes", cve, "On: Python security fixes install by themselves and you are told. A failed fix is retried the next day."),
-            Row("App updates", apps, "On: app updates install by themselves. Hidden apps and the apps below are left alone."),
+            Row("Auto-install security fixes", cve, "On: Python security fixes install by themselves and you are told. A failed fix is retried the next day. The same switch is on the Updates page."),
+            Row("Auto-update apps", apps, "On: app updates install by themselves. Hidden apps and the apps below are left alone. The same switch is on the Updates page."),
             Row("Never auto-update", Ui.Stack(6, chips, Ui.Row(8, box, Ui.Btn("Add", "small", AddSkip))), "Apps (by winget ID) that FreeEDR never updates by itself, for example a program whose new version you do not want yet. You can still update them by hand."));
     }
 
@@ -350,15 +371,11 @@ public sealed class SettingsPage : UserControl
             _c.Prefs.ClearSecrets = _clearSecrets.IsChecked == true;
             _c.Say(_c.Prefs.ClearSecrets ? "Copied secrets are cleared from the clipboard after 60 seconds." : "Copied secrets stay on the clipboard.");
         };
-        void BindTheme(ToggleButton b, string t)
+        void BindTheme(ChoiceChip b, string t)
         {
             b.IsCheckedChanged += (_, _) =>
             {
-                if (b.IsChecked != true)
-                {
-                    if (_c.Prefs.Theme == t) b.IsChecked = true;
-                    return;
-                }
+                if (b.IsChecked != true) return;
                 if (_c.Prefs.Theme == t) return;
                 _c.Prefs.Theme = t;
                 _themeSystem.IsChecked = t == "system";
@@ -367,33 +384,29 @@ public sealed class SettingsPage : UserControl
                 App.Instance?.ApplyTheme(t);
             };
         }
-        void BindSize(ToggleButton b, bool compact)
+        void BindSize(ChoiceChip b, string size)
         {
             b.IsCheckedChanged += (_, _) =>
             {
-                if (b.IsChecked != true) { if (_c.Prefs.Compact == compact) b.IsChecked = true; return; }
-                if (_c.Prefs.Compact == compact) return;
-                _c.Prefs.Compact = compact;
-                _sizeBig.IsChecked = !compact;
-                _sizeSmall.IsChecked = compact;
-                App.Instance?.ApplySize(compact);
+                if (b.IsChecked != true) return;
+                if (_c.Prefs.Size == size) return;
+                _c.Prefs.Size = size;
+                SyncSize();
+                App.Instance?.ApplySize(size);
             };
         }
-        BindSize(_sizeBig, false);
-        BindSize(_sizeSmall, true);
+        BindSize(_sizeNormal, "normal");
+        BindSize(_sizeSmall, "compact");
+        BindSize(_sizeLarge, "large");
         BindTheme(_themeSystem, "system");
         BindTheme(_themeDark, "dark");
         BindTheme(_themeLight, "light");
 
-        void BindNotify(ToggleButton b, string lvl)
+        void BindNotify(ChoiceChip b, string lvl)
         {
             b.IsCheckedChanged += (_, _) =>
             {
-                if (b.IsChecked != true)
-                {
-                    if (_c.Prefs.NotifyLevel == lvl) b.IsChecked = true;
-                    return;
-                }
+                if (b.IsChecked != true) return;
                 if (_c.Prefs.NotifyLevel == lvl) return;
                 _c.Prefs.NotifyLevel = lvl;
                 _notifyCrit.IsChecked = lvl == "critical";
@@ -406,16 +419,16 @@ public sealed class SettingsPage : UserControl
         BindNotify(_notifyImp, "important");
         BindNotify(_notifyAll, "all");
 
-        ToolTip.SetTip(_themeSystem, "Matches your Windows theme color preference");
-        ToolTip.SetTip(_themeDark, "Enforces dark mode for this dashboard");
-        ToolTip.SetTip(_themeLight, "Enforces light mode for this dashboard");
+        ToolTip.SetTip(_themeSystem, "Follows Windows");
+        ToolTip.SetTip(_themeDark, "Always dark");
+        ToolTip.SetTip(_themeLight, "Always light");
 
         ToolTip.SetTip(_notifyCrit, "Pop-ups only for critical alerts, \"Was this you?\" questions and sensor problems");
         ToolTip.SetTip(_notifyImp, "Recommended: high and critical alerts, sign-in attacks and scan results you started");
         ToolTip.SetTip(_notifyAll, "Also medium alerts and every scan result");
 
-        var themePills = Ui.Row(6, _themeSystem, _themeDark, _themeLight);
-        var notifyPills = Ui.Row(6, _notifyCrit, _notifyImp, _notifyAll);
+        var themePills = new ChoiceGroup(_themeSystem, _themeDark, _themeLight);
+        var notifyPills = new ChoiceGroup(_notifyCrit, _notifyImp, _notifyAll);
         _aiCombo.SelectedIndex = Array.FindIndex(ExplainPrompt.Providers, p => p.Id == ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Id);
         _aiCombo.SelectionChanged += (_, _) =>
         {
@@ -438,7 +451,7 @@ public sealed class SettingsPage : UserControl
             Row("Quiet while these run", quietBox, "While one of these runs (a game, a video call), pop-ups wait and you get one summary afterwards. Detection keeps running.",
                 f: _quietField, fill: true),
             Row("Clear copied secrets", _clearSecrets, "A copied key or token is cleared from the clipboard after 60 seconds, so other programs cannot read it later."),
-            Row("Size", Ui.Row(6, _sizeBig, _sizeSmall), "How big text and buttons are in this dashboard. \"Comfortable\" is easier to read; \"Compact\" fits more on the screen. Your account only."),
+            Row("Size", new ChoiceGroup(_sizeNormal, _sizeSmall, _sizeLarge), "How big text and buttons are in this dashboard. \"Compact\" fits more on the screen; \"Large\" is easier to read. Your account only."),
             Row("Theme", themePills, "Dark or light colors for this dashboard. \"Same as Windows\" follows Settings > Personalization > Colors > app mode, and changes with it."),
             Row("AI provider", _aiCombo, "The AI that \"Help me decide\" opens in your browser (Gemini is free). Your names, e-mail addresses and secrets are hidden first. If the page does not load, the question stays on the clipboard."),
             Ui.Row(10, resetPrefs));
@@ -477,18 +490,18 @@ public sealed class SettingsPage : UserControl
             }
             if (clean == "*")
             {
-                ShowQuietError("Please type a specific program name (e.g. obs64*), not * alone.");
+                ShowQuietError("Type a program name, like obs64*.");
                 return;
             }
             if (!EdrConfig.IsQuietName(clean))
             {
-                ShowQuietError("Use a valid process name without slashes.");
+                ShowQuietError("Use a program name without slashes.");
                 return;
             }
             if (AddQuiet(clean)) _quietCustom.Text = "";
         }
 
-        var addBtn = Ui.Btn("Add", "small", AddTyped, icon: "", tip: "Add custom program name to quiet mode");
+        var addBtn = Ui.Btn("Add", "small", AddTyped, icon: "", tip: "Add to the quiet list");
 
         _quietCustom.KeyDown += (_, e) =>
         {
@@ -507,8 +520,10 @@ public sealed class SettingsPage : UserControl
 
     private void ShowQuietError(string text)
     {
+        AutomationProperties.SetLiveSetting(_quietErrorText, AutomationLiveSetting.Polite);
         _quietErrorText.Text = text;
         _quietErrorText.IsVisible = true;
+        AutomationProperties.SetHelpText(_quietCustom, text);
     }
 
     private readonly record struct ProcessChoice(int Pid, string Name, string Title, bool IsGame)
@@ -547,11 +562,12 @@ public sealed class SettingsPage : UserControl
         _gameSuggestions.Children.Clear();
         if (runningGames.Count > 0)
         {
-            var row = Ui.Row(6, Ui.T("🎮 Running games:", "muted"));
+            var row = Ui.Wrap(Ui.T("🎮 Running games:", "muted").Also(t => t.VerticalAlignment = VerticalAlignment.Center));
             foreach (var g in runningGames)
             {
                 var game = g;
-                row.Children.Add(Ui.Btn($"+ Add {game.Name}", "small ok", () => AddQuiet(game.Name), tip: $"Add {game.Name} (PID {game.Pid}) to quiet mode"));
+                row.Children.Add(Ui.Btn($"+ Add {game.Name}", "small ok", () => AddQuiet(game.Name), tip: $"Add {game.Name} to the quiet list")
+                    .Also(b => { b.Margin = new Thickness(0, 0, 8, 8); b.MaxWidth = 320; }));
             }
             _gameSuggestions.Children.Add(row);
             _gameSuggestions.IsVisible = true;
@@ -568,7 +584,7 @@ public sealed class SettingsPage : UserControl
         var list = _c.QuietList;
         if (list.Count == 0)
         {
-            _quietChips.Children.Add(Ui.T("No quiet applications configured. Popups will appear for all alerts.", "muted"));
+            _quietChips.Children.Add(Ui.T("No apps yet. All pop-ups show.", "muted"));
             return;
         }
 
@@ -576,7 +592,8 @@ public sealed class SettingsPage : UserControl
         {
             var p = item;
             var isGame = Win32.IsGameHeuristic(p, "");
-            var chip = Ui.Btn($"{(isGame ? "🎮 " : "")}{p}  ✕", "chip on", () => RemoveQuiet(p), tip: $"Click ✕ to remove {p} from quiet mode");
+            var chip = Ui.Btn($"{(isGame ? "🎮 " : "")}{p}  ✕", "small", () => RemoveQuiet(p), tip: $"Remove {p}");
+            AutomationProperties.SetName(chip, $"Remove {p}");
             chip.Margin = new Thickness(0, 0, 6, 6);
             _quietChips.Children.Add(chip);
         }
@@ -595,6 +612,7 @@ public sealed class SettingsPage : UserControl
         list.Add(clean);
         _c.Prefs.QuietProcesses = list;
         _quietErrorText.IsVisible = false;
+        AutomationProperties.SetHelpText(_quietCustom, null);
         BuildQuietChips();
         RefreshRunningApps();
         _quietField.Update();
@@ -608,26 +626,35 @@ public sealed class SettingsPage : UserControl
         BuildQuietChips();
         RefreshRunningApps();
         _quietField.Update();
+        _c.Say($"Removed {name} from the quiet list.", false, "Undo", () => AddQuiet(name));
     }
 
     private async Task RestorePersonalDefaults()
     {
-        if (!await Dialogs.Confirm("Reset my preferences", "Put your account's \"Just for you\" choices back to their defaults?\n\nNotify me about: Important. Quiet while these run: the default list. Clear copied secrets: on. Size: Comfortable. Theme: Same as Windows. AI provider: " + ExplainPrompt.Providers[0].Name + ".\n\nPC settings, trusts and other accounts are not changed.", "Reset")) return;
+        if (!await Dialogs.Confirm("Reset my preferences", "Put your account's \"Just for you\" choices back to their defaults?\n\nNotify me about: Important. Quiet while these run: the default list. Clear copied secrets: on. Size: Normal. Theme: Same as Windows. AI provider: " + ExplainPrompt.Providers[0].Name + ".\n\nPC settings, trusts and other accounts are not changed.", "Reset")) return;
         _c.Prefs.NotifyLevel = "important";
         _c.Prefs.Theme = "system";
         _c.Prefs.QuietProcesses = new EdrConfig().QuietProcesses;
         _c.Prefs.ClearSecrets = true;
         _c.Prefs.AiProvider = ExplainPrompt.Providers[0].Id;
-        var wasCompact = _c.Prefs.Compact;
-        _c.Prefs.Compact = false;
+        var wasSize = _c.Prefs.Size;
+        _c.Prefs.Size = "normal";
         App.Instance?.ApplyTheme("system");
-        if (wasCompact) App.Instance?.ApplySize(false);
+        if (wasSize != "normal") App.Instance?.ApplySize("normal");
         _clearSecrets.IsChecked = true;
         _aiCombo.SelectedIndex = 0;
         SyncYou();
         BuildQuietChips();
         RefreshRunningApps();
         _c.Say(_c.Prefs.SaveError.Length > 0 ? $"Not saved: {_c.Prefs.SaveError}" : "Your preferences were reset to their defaults.", _c.Prefs.SaveError.Length > 0);
+    }
+
+    private void SyncSize()
+    {
+        var size = _c.Prefs.Size;
+        _sizeNormal.IsChecked = size == "normal";
+        _sizeSmall.IsChecked = size == "compact";
+        _sizeLarge.IsChecked = size == "large";
     }
 
     private void SyncYou()
@@ -637,13 +664,15 @@ public sealed class SettingsPage : UserControl
         _notifyImp.IsChecked = lvl != "critical" && lvl != "all";
         _notifyAll.IsChecked = lvl == "all";
 
-        _sizeBig.IsChecked = !_c.Prefs.Compact;
-        _sizeSmall.IsChecked = _c.Prefs.Compact;
+        SyncSize();
         var t = _c.Prefs.Theme;
         _themeSystem.IsChecked = t != "dark" && t != "light";
         _themeDark.IsChecked = t == "dark";
         _themeLight.IsChecked = t == "light";
 
+        if (_autoCve.IsChecked != _c.Prefs.AutoCve) _autoCve.IsChecked = _c.Prefs.AutoCve;
+        if (_autoApps.IsChecked != _c.Prefs.AutoApps) _autoApps.IsChecked = _c.Prefs.AutoApps;
+        if (_clearSecrets.IsChecked != _c.Prefs.ClearSecrets) _clearSecrets.IsChecked = _c.Prefs.ClearSecrets;
         BuildQuietChips();
         _quietField.Update();
         var learning = _c.Notifier?.InLearningWeek == true;
@@ -747,11 +776,11 @@ public sealed class SettingsPage : UserControl
         private readonly Button _save;
         private readonly Button _discard;
         private readonly TextBlock _status = Ui.T("", "", 12.5).Also(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = Avalonia.Media.TextWrapping.Wrap; });
-        private readonly List<(string Key, Expander Ex, TextBlock Count)> _groups = [];
+        private readonly List<(string Key, TextBlock Count)> _groups = [];
 
         private readonly ToggleSwitch _block, _ipv6;
         private readonly NumericUpDown _fails, _window;
-        private readonly ToggleSwitch _defender;
+        private readonly ToggleSwitch _defender, _defenderDeep;
         private readonly ToggleSwitch _clipWatch, _netWatch, _netUpdate, _netLookup;
         private readonly ComboBox _lookback, _maxPub, _maxPriv;
         private readonly List<int> _pubValues, _privValues;
@@ -803,9 +832,13 @@ public sealed class SettingsPage : UserControl
                     Row("Remote Desktop over IPv6", _ipv6, "The password-guessing guard cannot count wrong passwords arriving over IPv6. \"Blocked\" closes Remote Desktop to IPv6 addresses. Leave it open if you connect to this PC over IPv6.", f: _fIpv6, extra: _ipv6Note))));
 
             _defender = new ToggleSwitch { IsChecked = cfg.DefenderMode != "untouched", OnContent = "On (watch & report in audit mode)", OffContent = "Off (leave Defender alone)" };
+            _defenderDeep = new ToggleSwitch { IsChecked = cfg.DefenderMode == "deep", OnContent = "On (may slow program starts and saving)", OffContent = "Off (faster)" };
             var fDef = Add("", () => (_defender.IsChecked == true) == (d.DefenderMode != "untouched"), () => _defender.IsChecked = d.DefenderMode != "untouched");
+            var fDeep = Add("def", () => (_defenderDeep.IsChecked == true) == (d.DefenderMode == "deep"), () => _defenderDeep.IsChecked = d.DefenderMode == "deep");
             Sections.Add(Section("", "Microsoft Defender", "FreeEDR never makes Defender block more than you had before.",
-                Row("Ransomware & attack rules", _defender, "Defender's ransomware and attack rules. \"On\": they watch and FreeEDR lists what they would block. \"Off\": Defender goes back to how it was.", f: fDef)));
+                Row("Ransomware & attack rules", _defender, "Defender's ransomware and attack rules. \"On\": they watch and FreeEDR lists what they would block. \"Off\": Defender goes back to how it was.", f: fDef),
+                Advanced("def", "deep audit",
+                    Row("Deep audit", _defenderDeep, "Adds two Defender checks that slow the PC: a cloud check of every less-common program before it starts, and Controlled folder access, which checks every save into Documents, Pictures and similar folders. Both only report.", f: fDeep))));
 
             _clipWatch = new ToggleSwitch { IsChecked = cfg.Clipboard.Watch, OnContent = "On", OffContent = "Off" };
             _netWatch = new ToggleSwitch { IsChecked = cfg.Network.Watch, OnContent = "On", OffContent = "Off" };
@@ -856,7 +889,7 @@ public sealed class SettingsPage : UserControl
             var test = Ui.Btn("Test", "small", () => TestFeed().Observe(), icon: "", tip: "Downloads the list now and counts the malware fingerprints in it.");
             var fFeed = Add("scan", () => (_feed.Text ?? "").Trim() == d.IocFeedUrl, () => _feed.Text = d.IocFeedUrl, () => EdrConfig.FeedProblem((_feed.Text ?? "").Trim()) is { Length: > 0 } bad ? bad : EdrConfig.FeedEditProblem(_feed.Text, Loaded.Str("iocFeedUrl")));
             var timesBox = Ui.Stack(6, _timeChips, Ui.Row(8, _timePick, addTime));
-            Sections.Add(Section("", "Scans", "Malware list update, event-log check (Sigma), Python vulnerability check and tool versions.",
+            Sections.Add(Section("", "Scans", "Malware list update, Windows log check, security fix check and tool versions.",
                 Row("Scan at", timesBox, "When the full scan runs each day (24-hour clock). Remove a time with its ×, add one with the clock and Add. A scan missed while the PC was off runs 5 minutes after it starts.", f: fTimes),
                 Advanced("scan", "how far back, malware list address",
                     Row("Log lookback window", _lookback, "How far back each scan reads the Windows event logs for signs of an attack. Longer finds older traces but makes each scan take more time.", f: fLook),
@@ -869,13 +902,14 @@ public sealed class SettingsPage : UserControl
             _block.IsCheckedChanged += (_, _) => Edited();
             _ipv6.IsCheckedChanged += (_, _) => Edited();
             _defender.IsCheckedChanged += (_, _) => Edited();
+            _defenderDeep.IsCheckedChanged += (_, _) => Edited();
             foreach (var t in new[] { _clipWatch, _netWatch, _netUpdate, _netLookup }) t.IsCheckedChanged += (_, _) => Edited();
             foreach (var n in new[] { _fails, _window }) n.ValueChanged += (_, _) => Edited();
             foreach (var cb in new[] { _lookback, _maxPub, _maxPriv }) cb.SelectionChanged += (_, _) => Edited();
             foreach (var f in _fields) { var ff = f; f.DefaultLink.Click += (_, _) => { ff.Reset(); Edited(); }; }
 
-            _save = Ui.Btn("Save settings", "primary big", () => _page.Save().Observe(), icon: "", tip: "Ctrl+S: Saves all modified PC settings");
-            _discard = Ui.Btn("Discard changes", "ghost", () => _page.Discard(), tip: "Esc: Discards all uncommitted changes on this page");
+            _save = Ui.Btn("Save settings", "primary big", () => _page.Save().Observe(), icon: "", tip: "Save PC settings (Ctrl+S)");
+            _discard = Ui.Btn("Discard changes", "ghost", () => _page.Discard(), tip: "Discard changes (Esc)");
             var bar = new DockPanel();
             var buttons = Ui.Row(10, _discard, _save);
             buttons.Margin = new Thickness(16, 0, 0, 0);
@@ -897,7 +931,7 @@ public sealed class SettingsPage : UserControl
             ["scanTimes"] = _times.ToJsonArray(),
             ["iocFeedUrl"] = (_feed.Text ?? "").Trim(),
             ["sigmaLookback"] = Lookback(),
-            ["defenderMode"] = _defender.IsChecked == true ? "audit" : "untouched",
+            ["defenderMode"] = _defender.IsChecked != true ? "untouched" : _defenderDeep.IsChecked == true ? "deep" : "audit",
             ["wail2ban"] = new JsonObject
             {
                 ["block"] = _block.IsChecked == true, ["blockRdpIpv6"] = _ipv6.IsChecked == true,
@@ -917,7 +951,7 @@ public sealed class SettingsPage : UserControl
                 if (!_lookbackValues.Contains(lb)) { _lookbackValues.Add(lb); _lookback.ItemsSource = _lookbackValues.Select(LookbackLabel).ToArray(); }
                 _lookback.SelectedIndex = _lookbackValues.IndexOf(lb);
             }
-            if (edits.Str("defenderMode") is "audit" or "untouched") _defender.IsChecked = edits.Str("defenderMode") != "untouched";
+            if (EdrConfig.IsDefenderMode(edits.Str("defenderMode"))) { _defender.IsChecked = edits.Str("defenderMode") != "untouched"; _defenderDeep.IsChecked = edits.Str("defenderMode") == "deep"; }
             if (edits["wail2ban"] is JsonObject w)
             {
                 if (w.ContainsKey("block")) _block.IsChecked = w.Truthy("block");
@@ -951,20 +985,19 @@ public sealed class SettingsPage : UserControl
             _fPub.DefaultLink.IsEnabled = _fPriv.DefaultLink.IsEnabled = _fIpv6.DefaultLink.IsEnabled = blocking;
             _ipv6Note.Text = blocking ? "" : "Needs \"Blocking\" on.";
             _netUpdate.IsEnabled = _netLookup.IsEnabled = _netWatch.IsChecked == true;
+            _defenderDeep.IsEnabled = _defender.IsChecked == true;
             _windowNote.IsVisible = _windowNote.Text?.Length > 0 && (int?)_window.Value == _windowShown;
-            foreach (var (key, ex, count) in _groups)
+            foreach (var (key, count) in _groups)
             {
-                var g = _fields.Where(f => f.Group == key).ToList();
-                var changed = g.Count(f => !f.IsDefault());
+                var changed = _fields.Where(f => f.Group == key).Count(f => !f.IsDefault());
                 count.Text = changed > 0 ? $"·  {changed} not at default" : "";
-                if (g.Any(f => f.Error().Length > 0)) ex.IsExpanded = true;
             }
             var dirty = HasChanges;
             var errors = _fields.Count(f => f.Error().Length > 0);
             var state = _page.SaveState();
             var parts = new List<string>();
             if (_page._notice.Length > 0 && dirty) parts.Add(_page._notice);
-            if (dirty) parts.Add(errors > 0 ? $"Fix {Ui.Plural(errors, "field")} marked in red to save." : $"Unsaved changes: {Ui.Plural(CountLeaves(Changes()), "setting")}.");
+            if (dirty) parts.Add(errors > 0 ? $"Fix to save: {ErrorLabels()}." : $"Unsaved changes: {Ui.Plural(CountLeaves(Changes()), "setting")}.");
             else if (state.Length > 0) parts.Add(state);
             _status.Text = string.Join("  ", parts);
             _status.Foreground = dirty ? (errors > 0 ? Palette.ErrorText : Palette.Warn) : Palette.Muted;
@@ -972,6 +1005,8 @@ public sealed class SettingsPage : UserControl
             _save.IsVisible = _discard.IsVisible = dirty;
             Bar.IsVisible = dirty || state.Length > 0;
         }
+
+        public string ErrorLabels() => string.Join(", ", _fields.Where(f => f.Error().Length > 0).Select(f => f.Label.Length > 0 ? f.Label : "a field"));
 
         private static int CountLeaves(JsonObject o) => o.Sum(kv => kv.Value is JsonObject inner ? CountLeaves(inner) : 1);
 
@@ -988,21 +1023,15 @@ public sealed class SettingsPage : UserControl
             return f;
         }
 
-        private Expander Advanced(string key, string summary, params Control[] rows)
+        private Control Advanced(string key, string summary, params Control[] rows)
         {
             var count = Ui.T("", "muted", null, Palette.Warn);
-            var ex = new Expander
-            {
-                Header = Ui.Row(8, Ui.T("Advanced", "h3"), Ui.T(summary, "muted"), count),
-                IsExpanded = _prefs.AdvancedOpen(key),
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Content = Ui.Stack(14, rows).Also(s => s.Margin = new Thickness(0, 6, 0, 2)),
-            };
-            if (ex.Header is Control hc) hc.Tag = summary;
-            AutomationProperties.SetName(ex, $"Advanced: {summary}");
-            ex.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) _prefs.SetAdvancedOpen(key, ex.IsExpanded); };
-            _groups.Add((key, ex, count));
-            return ex;
+            var head = Ui.Row(8, Ui.T("MORE", "label").Also(t => t.VerticalAlignment = VerticalAlignment.Center), Ui.T(summary, "muted"), count);
+            head.Tag = summary;
+            var box = Ui.Stack(14, [head, .. rows]);
+            box.Margin = new Thickness(0, 4, 0, 2);
+            _groups.Add((key, count));
+            return box;
         }
 
         private async Task RestoreDefaults()
@@ -1035,7 +1064,8 @@ public sealed class SettingsPage : UserControl
             _timeChips.Children.Clear();
             foreach (var t in _times.ToList())
             {
-                var chip = Ui.Btn($"{t}  ×", "small", () => { _times.Remove(t); Chips(); Edited(); }, tip: $"Remove {t} from scan schedule");
+                var chip = Ui.Btn($"{t}  ×", "small", () => { _times.Remove(t); Chips(); Edited(); }, tip: $"Remove {t}");
+                AutomationProperties.SetName(chip, $"Remove scan time {t}");
                 AutomationProperties.SetName(chip, $"Remove scan time {t}");
                 chip.Margin = new Thickness(0, 0, 6, 0);
                 _timeChips.Children.Add(chip);
@@ -1104,7 +1134,7 @@ public sealed class SettingsPage : UserControl
 
     private Control TroubleshootSection()
     {
-        var logs = Ui.Btn("Open logs", "", () => { }, icon: "", tip: "Menu to open the FreeEDR engine service log, scan log, or log folder in Explorer.");
+        var logs = Ui.Btn("Open logs", "", () => { }, icon: "", tip: "Engine log, scan log or log folder");
         var menu = new MenuFlyout();
         void Item(string text, Action a, string tip)
         {
@@ -1199,9 +1229,12 @@ public sealed class SettingsPage : UserControl
     {
         if (_form is not { CanSave: true } form) return false;
         var changes = form.Changes();
-        if (changes.Str("defenderMode") is { Length: > 0 } dm && !await Dialogs.Confirm("Microsoft Defender", dm == "audit"
-                ? "Turn on Defender's ransomware and attack rules in audit mode? Nothing is blocked; FreeEDR lists what they would have blocked."
-                : "Put Defender's settings back as they were before FreeEDR? FreeEDR then only reads Defender's own detections.", "Apply")) return false;
+        if (changes.Str("defenderMode") is { Length: > 0 } dm && !await Dialogs.Confirm("Microsoft Defender", dm switch
+            {
+                "audit" => "Turn on Defender's ransomware and attack rules in audit mode? Nothing is blocked; FreeEDR lists what they would have blocked. The two slow checks stay off.",
+                "deep" => "Turn on deep audit? Defender also checks every less-common program in the cloud before it starts, and every save into Documents and Pictures. Programs may start a second later. Nothing is blocked.",
+                _ => "Put Defender's settings back as they were before FreeEDR? FreeEDR then only reads Defender's own detections.",
+            }, "Apply")) return false;
         if (!await _c.SaveSettings(changes)) return false;
         _savedAt = DateTime.Now;
         _notice = "";

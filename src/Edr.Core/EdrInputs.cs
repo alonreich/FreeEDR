@@ -22,6 +22,14 @@ public sealed class EdrInputs
     public HashSet<string> RuleNames { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> BuiltIn { get; } = [];
     public List<Rec> PatchEvents { get; } = [];
+    public Rec? Owners { get; set; }
+
+    public string OwnerOf(string ip)
+    {
+        if (ip.Length == 0 || Owners?.Child(ip) is not { } o) return "";
+        var name = o.S("name").Length > 0 ? o.S("name") : o.S("network");
+        return name.Length == 0 ? "" : o.S("country").Length > 0 ? $"{name}, {o.S("country")}" : name;
+    }
     public DateTime? PatchChecked { get; set; }
 
     public static Dictionary<string, List<Rec>> EmptyExclusions() => Catalog.ExclusionLists.ToDictionary(l => l.List, _ => new List<Rec>());
@@ -32,7 +40,7 @@ public sealed class EdrInputs
         {
             Claude = Claude, Status = Status, Cve = Cve, ScanResult = ScanResult, PatchChecked = PatchChecked,
             Exclusions = Exclusions.ToDictionary(kv => kv.Key, kv => kv.Value.ToList(), StringComparer.Ordinal),
-            Blocks = [.. Blocks], History = [.. History],
+            Blocks = [.. Blocks], History = [.. History], Owners = Owners,
         };
         x.Events.AddRange(Events);
         foreach (var (k, v) in EvictedCounts) x.EvictedCounts[k] = v;
@@ -118,7 +126,7 @@ public sealed class EdrInputs
             var par = Ps.Eq(b, "sigma") ? SigmaProcess.Of(e).Parent : e.S("parent");
             Claude = new[] { par }.Concat(e.Strings("ancestors")).FirstOrDefault(p => Ps.Match(p, @"\\claude\.exe$"));
         }
-        if (Ps.Match(e.S("title"), Catalog.ConfirmPattern) && e.T("id") && !Reviewed.Contains(e.S("id")))
+        if (Ps.Match(e.S("title"), Catalog.ConfirmPattern) && !e.T("beforeInstall") && e.T("id") && !Reviewed.Contains(e.S("id")))
         {
             EvictedPinned[e.S("id")] = e;
         }
@@ -132,6 +140,7 @@ public sealed class EdrInputs
         x.ScanResult = ReadJson(paths.ScanResultFile);
         x.Exclusions = ReadExclusions(paths.ExclusionsFile);
         x.Blocks = ReadJson(paths.BlocklistFile)?.Recs("items").ToList() ?? [];
+        x.Owners = ReadJson(paths.NetOwnersFile);
         x.History = ReadJson(paths.HistoryFile)?.Recs("items").ToList() ?? [];
         foreach (var l in ReadLines(paths.ReviewedFile)) x.Reviewed.Add(l);
         x.Ignored.AddRange(ReadLines(paths.IgnoredAppsFile).Distinct(StringComparer.OrdinalIgnoreCase));

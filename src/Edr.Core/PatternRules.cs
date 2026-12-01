@@ -6,8 +6,8 @@ namespace Edr.Core;
 public static partial class PatternRules
 {
     public static readonly string[] PauseBlades = ["edr", "realtime", "malware", "sigma", "cve", "wail2ban"];
-    public static readonly string[] BatchActions = ["unban", "exclude", "unexclude", "block", "unblock"];
-    public static readonly string[] AdminActions = ["pause", "resume", "scan-now", "unban", "exclude", "unexclude", "block", "unblock", "batch", "restart-engine", "set-config", "restore-defaults", "update-tool", "forensics", "close-door", "open-door", UpdateStage.Action];
+    public static readonly string[] BatchActions = ["unban", "exclude", "unexclude", "block", "unblock", "restore"];
+    public static readonly string[] AdminActions = ["pause", "resume", "scan-now", "unban", "exclude", "unexclude", "block", "unblock", "batch", "restart-engine", "set-config", "restore-defaults", "update-tool", "forensics", "close-door", "open-door", "restore", UpdateStage.Action];
     public static readonly string[] InboxActions = ["resume", "scan-now"];
     public static readonly string[] UserPipeActions = ["clipboard"];
     public static readonly string[] NoteSeverities = ["Info", "Medium", "High"];
@@ -181,6 +181,9 @@ public static partial class PatternRules
                     _ => false,
                 };
             case "close-door" or "open-door": return Doors.IsClosable(op.Int("port")) && op.All(kv => kv.Key is "action" or "port" or "user");
+            case "restore":
+                return (Enforcement.IsQuarantineId(F("id")) ^ (F("ip").Length > 0 && Ip.NormalizeBanTarget(F("ip")) is not null))
+                       && op.All(kv => kv.Key is "action" or "id" or "ip" or "user");
             case "set-config": return op["config"] is JsonObject;
             case "update-tool": return ToolNames.Contains(F("name"));
             case "forensics": return op.All(kv => kv.Key is "action" or "user");

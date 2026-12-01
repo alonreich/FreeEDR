@@ -17,6 +17,61 @@ public static class Defender
         "01443614-cd74-433a-b99e-2ecdc07bfc25", "d1e49aac-8f56-4280-b9ba-993a6d77406c",
     ];
 
+    public static readonly HashSet<string> NotDetectionEvents = ["1009", "1011", "1012", "1013"];
+
+    public static string ThreatIdFrom(string? details) =>
+        Ps.Rx(@"(?:Threat ID:\s*|[?&]threatid=)(\d{4,20})").Match(details ?? "") is { Success: true } m ? m.Groups[1].Value : "";
+
+    public static string PathFrom(string? details)
+    {
+        var m = Ps.Rx(@"(?:^|¦|\|)\s*Path:\s*([^¦|]+)").Match(details ?? "");
+        if (!m.Success) return "";
+        var p = m.Groups[1].Value.Split(';')[0].Trim();
+        foreach (var prefix in new[] { "file:_", "containerfile:_", "process:_" })
+            if (p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) { p = p[prefix.Length..]; break; }
+        var arrow = p.IndexOf("->", StringComparison.Ordinal);
+        return (arrow > 0 ? p[..arrow] : p).Trim();
+    }
+
+    public static bool IsOwnProgram(string? path, string root)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(root)) return false;
+        string full;
+        try { full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+        return OwnProcess.IsOwnExe(path, full) is not null;
+    }
+
+    public static bool IsOwnAlert(Rec? e, string? root = null)
+    {
+        if (e is null || !Ps.Eq(e.S("blade"), "defender")) return false;
+        if (Ps.Eq(e.S("kind"), "own")) return true;
+        if (!Ps.Eq(e.S("kind"), "malware")) return false;
+        var r = root ?? EdrPaths.DefaultRoot;
+        string[] candidates = [e.S("path"), PathFrom(e.S("detail")), PathFrom($"Path: {e.S("detail")}")];
+        return candidates.Any(c => c.Length > 0 && IsOwnProgram(c, r));
+    }
+
+    public static IReadOnlyList<string> OwnPrograms(EdrPaths paths) =>
+        [paths.EnginePath, paths.ControlPath, paths.InstallerPath, Path.Combine(paths.TrayDir, EdrPaths.TrayExe)];
+
+    public static string ExcludeOwnPrograms(IReadOnlyList<string> programs)
+    {
+        var r = PowerShellRunner.Run("foreach ($p in ($env:EDR_P -split '[|]')) { if ($p) { Add-MpPreference -ExclusionPath $p; Add-MpPreference -ExclusionProcess $p } }",
+                                     new Dictionary<string, string> { ["EDR_P"] = string.Join("|", programs) });
+        return r.ExitCode == 0
+            ? $"OK Defender skips only FreeEDR's own {programs.Count} programs ({string.Join(", ", programs.Select(Path.GetFileName))}), so a machine-learning false alarm cannot remove them; removed on uninstall"
+            : $"WARN Defender exclusions for FreeEDR's own programs: {r.Error.Trim()}";
+    }
+
+    public static string RemoveOwnExclusions(IEnumerable<string> programs)
+    {
+        var list = programs.Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var r = PowerShellRunner.Run("foreach ($p in ($env:EDR_P -split '[|]')) { if ($p) { Remove-MpPreference -ExclusionPath $p -ErrorAction SilentlyContinue; Remove-MpPreference -ExclusionProcess $p -ErrorAction SilentlyContinue } }",
+                                     new Dictionary<string, string> { ["EDR_P"] = string.Join("|", list) });
+        return r.ExitCode == 0 ? $"OK Defender exclusions for FreeEDR's own programs removed ({list.Count})" : $"WARN Defender exclusions for FreeEDR's own programs: {r.Error.Trim()}";
+    }
+
     public static readonly string[] AlwaysAudit = ["01443614-cd74-433a-b99e-2ecdc07bfc25", "d1e49aac-8f56-4280-b9ba-993a6d77406c"];
 
     public static readonly Dictionary<string, string> AsrNames = new(StringComparer.OrdinalIgnoreCase)
@@ -79,7 +134,11 @@ public static class Defender
         return r.ExitCode == 0 ? JsonFile.Parse(r.Output.Trim()) as JsonObject : null;
     }
 
-    public static List<string> ApplyAudit(JsonObject? baseline, IEnumerable<string> gameExes)
+    public static readonly string[] SlowRules = ["01443614-cd74-433a-b99e-2ecdc07bfc25", "c1db55ab-c21a-4637-bb3f-a12568109d35"];
+
+    public static IEnumerable<string> RulesFor(bool deep) => deep ? AsrRules : AsrRules.Where(r => !SlowRules.Contains(r, StringComparer.OrdinalIgnoreCase));
+
+    public static List<string> ApplyAudit(JsonObject? baseline, IEnumerable<string> gameExes, bool deep = false)
     {
         var notes = new List<string>();
         var cur = ReadPreferences();
@@ -90,7 +149,8 @@ public static class Defender
         var setIds = new List<string>();
         var setActs = new List<string>();
         var kept = 0;
-        foreach (var id in AsrRules)
+        var rules = RulesFor(deep).ToList();
+        foreach (var id in rules)
         {
             var want = 2;
             if (baseAsr.TryGetValue(id, out var b) && AsrRank.TryGetValue(b, out var br) && br > AsrRank[want]) { want = b; kept++; }
@@ -100,11 +160,13 @@ public static class Defender
         {
             var r = PowerShellRunner.Run("Add-MpPreference -AttackSurfaceReductionRules_Ids ($env:EDR_IDS -split ',') -AttackSurfaceReductionRules_Actions ($env:EDR_ACTS -split ',')",
                 new Dictionary<string, string> { ["EDR_IDS"] = string.Join(",", setIds), ["EDR_ACTS"] = string.Join(",", setActs) });
-            notes.Add(r.ExitCode == 0 ? $"OK {AsrRules.Length} ASR rules in audit mode (reported, never blocked)" : $"WARN ASR rules: {r.Error.Trim()}");
+            notes.Add(r.ExitCode == 0 ? $"OK {rules.Count} ASR rules in audit mode (reported, never blocked)" : $"WARN ASR rules: {r.Error.Trim()}");
         }
-        else notes.Add($"OK {AsrRules.Length} ASR rules already in audit mode");
+        else notes.Add($"OK {rules.Count} ASR rules already in audit mode");
+        if (!deep) notes.Add(UndoSlow(cur, have, baseline, known));
         if (kept > 0) notes.Add($"OK {kept} ASR rules kept at the stronger setting they had before FreeEDR");
 
+        if (!deep) return notes;
         var cfaWant = 2;
         var baseCfa = known ? baseline!.Int("controlledFolderAccess") : 0;
         if (CfaRank.TryGetValue(baseCfa, out var bc) && bc > CfaRank[cfaWant]) { cfaWant = baseCfa; notes.Add($"OK Controlled folder access kept at '{CfaName[cfaWant]}', as it was before FreeEDR"); }
@@ -121,6 +183,49 @@ public static class Defender
             notes.Add(r.ExitCode == 0 ? $"OK {games.Count} Epic/Fortnite/Easy Anti-Cheat programs allowed through Controlled folder access" : $"WARN game allow-list: {r.Error.Trim()}");
         }
         return notes;
+    }
+
+    private static string UndoSlow(JsonObject cur, Dictionary<string, int> have, JsonObject? baseline, bool known)
+    {
+        var baseAsr = known ? baseline!.Objects("asr").ToDictionary(a => a.Str("id"), a => a.Int("action"), StringComparer.OrdinalIgnoreCase) : [];
+        var restoreIds = new List<string>(); var restoreActs = new List<string>(); var removeIds = new List<string>();
+        foreach (var id in SlowRules)
+        {
+            if (!have.TryGetValue(id, out var h) || h != 2) continue;
+            if (baseAsr.TryGetValue(id, out var b) && b != 2 && AsrActionName.TryGetValue(b, out var bn)) { restoreIds.Add(id); restoreActs.Add(bn); }
+            else if (!baseAsr.ContainsKey(id)) removeIds.Add(id);
+        }
+        var cfaBase = known && CfaName.ContainsKey(baseline!.Int("controlledFolderAccess")) ? baseline!.Int("controlledFolderAccess") : 0;
+        var cfaUndo = cur.Int("cfa") == 2 && cfaBase != 2;
+        if (restoreIds.Count + removeIds.Count == 0 && !cfaUndo) return "OK Slow Defender checks (program-start cloud check, Controlled folder access) not added: Settings > Microsoft Defender > Deep audit";
+        var r = PowerShellRunner.Run("""
+            if ($env:EDR_RIDS) { Add-MpPreference -AttackSurfaceReductionRules_Ids ($env:EDR_RIDS -split ',') -AttackSurfaceReductionRules_Actions ($env:EDR_RACTS -split ',') }
+            if ($env:EDR_DIDS) { Remove-MpPreference -AttackSurfaceReductionRules_Ids ($env:EDR_DIDS -split ',') }
+            if ($env:EDR_CFA) { Set-MpPreference -EnableControlledFolderAccess $env:EDR_CFA }
+            """, new Dictionary<string, string>
+        {
+            ["EDR_RIDS"] = string.Join(",", restoreIds), ["EDR_RACTS"] = string.Join(",", restoreActs), ["EDR_DIDS"] = string.Join(",", removeIds),
+            ["EDR_CFA"] = cfaUndo ? CfaName[cfaBase] : "",
+        });
+        return r.ExitCode == 0
+            ? $"OK Slow Defender checks FreeEDR had added were taken back ({restoreIds.Count + removeIds.Count} program-start rules{(cfaUndo ? $", Controlled folder access: {CfaName[cfaBase]}" : "")}); Deep audit in Settings turns them on again"
+            : $"WARN Slow Defender checks: {r.Error.Trim()}";
+    }
+
+    public static string ExcludeEngine(string enginePath)
+    {
+        var r = PowerShellRunner.Run("Add-MpPreference -ExclusionPath $env:EDR_P; Add-MpPreference -ExclusionProcess $env:EDR_P",
+                                     new Dictionary<string, string> { ["EDR_P"] = enginePath });
+        return r.ExitCode == 0
+            ? $"OK Defender skips only FreeEDR's own engine ({Path.GetFileName(enginePath)}), so a machine-learning false alarm cannot remove it again; removed on uninstall"
+            : $"WARN Defender exclusion for the engine: {r.Error.Trim()}";
+    }
+
+    public static string RemoveEngineExclusion(string enginePath)
+    {
+        var r = PowerShellRunner.Run("Remove-MpPreference -ExclusionPath $env:EDR_P -ErrorAction SilentlyContinue; Remove-MpPreference -ExclusionProcess $env:EDR_P -ErrorAction SilentlyContinue",
+                                     new Dictionary<string, string> { ["EDR_P"] = enginePath });
+        return r.ExitCode == 0 ? "OK Defender exclusion for FreeEDR's engine removed" : $"WARN Defender exclusion for the engine: {r.Error.Trim()}";
     }
 
     public const string SetupThreatId = "2147731250";

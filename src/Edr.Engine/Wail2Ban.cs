@@ -16,6 +16,7 @@ internal sealed class Wail2Ban(Context ctx)
     }
 
     public const double TwinSeconds = 3;
+    private readonly SignInWatch _signIns = new();
     private sealed class Strike { public int Count; public double Epoch; }
 
     private readonly Dictionary<string, List<Attempt>> _attempts = new(StringComparer.OrdinalIgnoreCase);
@@ -148,7 +149,7 @@ internal sealed class Wail2Ban(Context ctx)
         return (Math.Min(Math.Pow(5, count) * 60, cap), count);
     }
 
-    public void AddFailure(string rawIp, string source, DateTime when, bool replay)
+    public void AddFailure(string rawIp, string source, DateTime when, bool replay, string user = "")
     {
         if (ctx.State.IsPaused("wail2ban")) return;
         var address = Ip.Normalize(rawIp);
@@ -185,6 +186,8 @@ internal sealed class Wail2Ban(Context ctx)
             return;
         }
         list.Add(new Attempt(when, source));
+        _signIns.Failure(ip, user, when);
+        if (!replay && _signIns.CheckSpray(user, DateTime.Now) is { } spray) SprayFound(spray, source);
         var limit = ctx.Cfg.Wail2Ban.FailCount;
         if (list.Count >= limit)
         {
@@ -271,22 +274,92 @@ internal sealed class Wail2Ban(Context ctx)
                   extra: new() { ["kind"] = "health", ["limit"] = MaxBans });
     }
 
+    private void SprayFound(Spray s, string source)
+    {
+        var how = s.Speed == "fast" ? $"within {SignInRules.FastWindow.TotalHours:0} hour" : $"within {SignInRules.SlowWindow.TotalHours:0} hours";
+        var blocking = ctx.Cfg.Wail2Ban.Block;
+        ctx.Log.Audit($"Spread-out password guessing against {s.User}: {s.Failures} failures from {s.Ips.Count} addresses {how}");
+        ctx.Event("wail2ban", "Critical", $"Password guessing against account {s.User} from {s.Ips.Count} addresses",
+                  detail: $"{s.Failures} wrong passwords for {s.User} from {s.Ips.Count} different addresses {how} (last via {source}). Each address stayed under the ban limit, which is how spread-out attacks hide. " +
+                          (blocking ? "All of them are being blocked." : "Blocking is off, so none were blocked.") + $" Addresses: {string.Join(", ", s.Ips.Take(20))}{(s.Ips.Count > 20 ? ", ..." : "")}",
+                  extra: new() { ["kind"] = "spray", ["user"] = s.User, ["ips"] = string.Join(",", s.Ips), ["speed"] = s.Speed });
+        if (!blocking) return;
+        foreach (var ip in s.Ips)
+        {
+            Ban(ip, s.Failures, DateTime.Now);
+            _attempts.Remove(ip);
+        }
+    }
+
+    private bool Cracked(string ip, string user, string how, DateTime when)
+    {
+        var key = BanKey(ip);
+        if (_signIns.FailuresBeforeSuccess(key, when) is not (> 0 and var n)) return false;
+        ctx.Log.Audit($"Successful {how} as {user} from {ip} after {n} failed sign-ins");
+        ctx.Event("wail2ban", "Critical", $"Signed in after {n} wrong passwords: {user} from {ip}",
+                  detail: $"{how}. This address failed to sign in {n} times in the last {SignInRules.CrackedWindow.TotalHours:0} hours, then succeeded: the password may have been guessed. If it was not you, change this account's password now and ban the address.",
+                  extra: new() { ["ip"] = ip, ["kind"] = "cracked", ["user"] = user, ["failures"] = n });
+        return true;
+    }
+
+    public void SshEvent(EventRecord r, bool replay)
+    {
+        if (SignInRules.ParseSsh(r["payload"]) is not { } line) return;
+        if (!line.Success) { AddFailure(line.Ip, "OpenSSH", r.Time, replay, line.User); return; }
+        if (replay || ctx.State.IsPaused("wail2ban")) return;
+        if (_selfIps.Contains(line.Ip) || Whitelisted(line.Ip) is not null) return;
+        if (Cracked(line.Ip, line.User, $"SSH ({line.Method})", r.Time)) return;
+        if (Ip.IsPrivate(line.Ip)) return;
+        RemoteLogin(line.Ip, line.User, $"SSH sign-in ({line.Method})", "", $"SSH sign-in with {line.Method}.", "ssh", r.Time);
+    }
+
+    public void SqlFailure(EventRecord r, bool replay)
+    {
+        var values = r.Data.Values.ToList();
+        if (SignInRules.SqlClientIp(values) is not { } ip) return;
+        AddFailure(ip, "SQL Server", r.Time, replay, SignInRules.SqlUser(values));
+    }
+
+    public void Lockout(EventRecord r)
+    {
+        if (ctx.State.IsPaused("wail2ban")) return;
+        var user = r["TargetUserName"];
+        var from = r["TargetDomainName"] is { Length: > 0 } c && c != "-" ? c : "unknown";
+        ctx.Log.Audit($"Account {user} locked out (caller: {from})");
+        ctx.Event("wail2ban", "High", $"Account {user} was locked after too many wrong passwords",
+                  detail: $"Windows locked the account after repeated wrong passwords. Caller computer: {from}. If you did not mistype it yourself, someone is guessing this account's password.",
+                  extra: new() { ["kind"] = "lockout", ["user"] = user, ["caller"] = from });
+    }
+
     public void LogonSuccess(EventRecord r)
     {
         if (ctx.State.IsPaused("wail2ban")) return;
         var ip = IpFrom(r, fallback: false);
-        if (ip is null || _selfIps.Contains(ip) || Ip.IsPrivate(ip) || Whitelisted(ip) is not null) return;
+        if (ip is null || _selfIps.Contains(ip) || Whitelisted(ip) is not null) return;
         var user = $"{r["TargetDomainName"]}\\{r["TargetUserName"]}".Trim('\\');
+        var how = r["LogonType"] == "10" ? "Remote Desktop" : "network logon (file sharing, or Remote Desktop with NLA)";
+        if (Cracked(ip, user, how, r.Time)) return;
+        if (Ip.IsPrivate(ip)) return;
+        var proc = r["ProcessName"] is { Length: > 0 } pn && pn != "-" ? pn : "";
+        RemoteLogin(ip, user, how, proc, $"{how}. Workstation: {r["WorkstationName"]}. Authentication: {r["AuthenticationPackageName"]}.", r["LogonType"], r.Time);
+    }
+
+    private void RemoteLogin(string ip, string user, string how, string proc, string detail, string logonType, DateTime when)
+    {
         var key = $"{ip}|{user}";
         if (_loginSeen.TryGetValue(key, out var seen) && (DateTime.Now - seen).TotalMinutes < 30) return;
         _loginSeen[key] = DateTime.Now;
-        var how = r["LogonType"] == "10" ? "Remote Desktop" : "network logon (file sharing, or Remote Desktop with NLA)";
-        var proc = r["ProcessName"] is { Length: > 0 } pn && pn != "-" ? pn : "";
         ctx.Log.Audit($"Successful {how} as {user} from public IP {ip}");
-        ctx.Event("wail2ban", "High", $"Successful login as {user} from {ip} (public internet)", proc,
-                  $"{how}. Workstation: {r["WorkstationName"]}. Authentication: {r["AuthenticationPackageName"]}.",
-                  new() { ["ip"] = ip, ["kind"] = "login", ["user"] = user, ["logonType"] = r["LogonType"] });
+        var logins = ctx.State.Seen(LoginSeenKey);
+        logins.Add(LoginKey(ip, when.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)));
+        ctx.State.SetSeen(LoginSeenKey, logins, 2000);
+        ctx.Event("wail2ban", "High", $"Successful login as {user} from {ip} (public internet)", proc, detail,
+                  new() { ["ip"] = ip, ["kind"] = "login", ["user"] = user, ["logonType"] = logonType });
     }
+
+    public const string LoginSeenKey = "loginSeen";
+
+    public static string LoginKey(string ip, string minute) => $"{Ip.Normalize(ip) ?? ip}|{minute}";
 
     public static string? IpFrom(EventRecord r, bool fallback = true)
     {
@@ -331,6 +404,7 @@ internal sealed class Wail2Ban(Context ctx)
             if (decayed == 0 && now - s.Epoch >= 604_800) { _strikes.Remove(k); _strikesDirty = true; }
         }
         foreach (var (k, t) in _loginSeen.ToList()) if ((DateTime.Now - t).TotalMinutes >= 30) _loginSeen.Remove(k);
+        _signIns.Prune(DateTime.Now);
         if (_strikesDirty) SaveStrikes(force: true);
         var oldest = DateTime.Now.AddDays(-7).Ticks;
         foreach (var k in _reported.Where(kv => kv.Value < oldest).Select(kv => kv.Key).ToList()) { _reported.Remove(k); _reportedDirty = true; }

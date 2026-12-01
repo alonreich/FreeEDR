@@ -272,7 +272,9 @@ internal sealed class Scanner(Context ctx)
         var lookback = SigmaLookbackNow();
         result["sigmaLookback"] = lookback;
         var (updated, updateMsg) = UpdateSigmaRules(haya, log, ct);
-        step("Sigma rules update", updated, updateMsg);
+        if (updated) ctx.State.Set("sigmaRulesUpdated", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
+        var rulesAge = RulesAgeDays(ctx.State.Get("sigmaRulesUpdated"), Path.Combine(ctx.Paths.HayabusaDir, "rules"));
+        step("Sigma rules update", updated || rulesAge < StaleRulesDays, updated ? updateMsg : $"{updateMsg}; the installed rules are {rulesAge} day{(rulesAge == 1 ? "" : "s")} old");
         ct.ThrowIfCancellationRequested();
         int exit;
         string output;
@@ -382,6 +384,19 @@ internal sealed class Scanner(Context ctx)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ctx.Log.Warn($"Could not remove {dir}: {e.Message}"); }
     }
 
+    public const int StaleRulesDays = 30;
+
+    public const string PublicLogonTitles = @"Logon from Public IP|Logon From Public IP";
+
+    internal static int RulesAgeDays(string lastUpdate, string rulesDir)
+    {
+        var when = Ps.ToDate(lastUpdate);
+        if (when is null)
+            try { when = Directory.Exists(rulesDir) ? Directory.GetLastWriteTime(rulesDir) : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { when = null; }
+        return when is { } w ? Math.Max(0, (int)(DateTime.Now - w).TotalDays) : StaleRulesDays;
+    }
+
     private (bool Ok, string Message) UpdateSigmaRules(string haya, TextLog log, CancellationToken ct)
     {
         var rules = Path.Combine(ctx.Paths.HayabusaDir, "rules");
@@ -397,8 +412,10 @@ internal sealed class Scanner(Context ctx)
             var run = Sandbox.RunCapture(haya, ["update-rules", "-q", "-K", "-r", stage], 600, 2048, Path.GetDirectoryName(stage), SandboxEnv(SandboxWork()), ct);
             ct.ThrowIfCancellationRequested();
             if (!run.Started) return (false, $"sandbox could not start: {run.Error}");
-            log.Info((run.Output + run.Error).Trim());
-            if (run.Exit != 0) return (false, $"exit code {run.Exit}{(run.Error.Length > 0 ? $" ({run.Error})" : "")} - kept the installed rules");
+            var said = ToolOutput.Clean(run.Output + "\n" + run.Error);
+            if (said.Length > 0) log.Info(said);
+            if (run.Exit != 0) return (false, $"exit code {run.Exit}{(run.Error.Length > 0 ? $" ({ToolOutput.Clean(run.Error)})" : "")} - kept the installed rules");
+            if (ToolOutput.RuleUpdateFailure(said) is { Length: > 0 } why) return (false, $"the rule download failed ({why}) - kept the installed rules");
             var count = Directory.EnumerateFiles(stage, "*.yml", SearchOption.AllDirectories).Count();
             if (count < 1000) return (false, $"the update holds only {count} rules - kept the installed rules");
             var installed = Directory.EnumerateFiles(rules, "*.yml", SearchOption.AllDirectories).Count();
@@ -501,6 +518,7 @@ internal sealed class Scanner(Context ctx)
             var seen = ctx.State.Seen("sigmaSeen");
             var defSeen = ctx.State.Seen("defSeen");
             var vpnGateways = ctx.State.Seen(VpnGatewaysKey);
+            var liveLogins = ctx.State.Seen(Wail2Ban.LoginSeenKey);
             foreach (var hit in res.Objects("sigma"))
             {
                 var title = hit.Str("title");
@@ -510,15 +528,23 @@ internal sealed class Scanner(Context ctx)
                 var sev = Ps.Match(hit.Str("level"), "^crit") || Ps.Match(title, "Severe") ? "Critical" : "High";
                 if (Ps.Match(title, Catalog.DefenderSigmaTitles))
                 {
-                    var tm = Ps.Rx("Threat: ([^¦]+)").Match(hit.Str("details"));
+                    if (Defender.NotDetectionEvents.Contains(hit.Str("eventId"))) continue;
+                    var tm = Ps.Rx("Threat(?: Name)?: ([^¦]+)").Match(hit.Str("details"));
                     var threat = tm.Success ? tm.Groups[1].Value.Trim() : title;
                     var ts = hit.Str("timestamp");
                     if (!defSeen.Add($"{threat}|{ts[..Math.Min(16, ts.Length)]}")) continue;
-                    if (Detection.DefenderExcluded(ctx.Excl["defender"], "", threat)) continue;
-                    ctx.Event("defender", sev, $"Defender detected malware: {threat}", sp.Image, hit.Str("details"),
-                              new() { ["kind"] = "malware", ["threat"] = threat, ["eventTime"] = ts, ["source"] = "Sigma scan of the Defender log" });
+                    var threatId = Defender.ThreatIdFrom(hit.Str("details"));
+                    if (Detection.DefenderExcluded(ctx.Excl["defender"], threatId, threat)) continue;
+                    var target = Defender.PathFrom(hit.Str("details"));
+                    var own = Defender.IsOwnProgram(target, ctx.Paths.Root);
+                    var defExtra = new JsonObject { ["kind"] = own ? "own" : "malware", ["threat"] = threat, ["eventTime"] = ts, ["source"] = "Sigma scan of the Defender log" };
+                    if (threatId.Length > 0) defExtra["threatId"] = threatId;
+                    if (target.Length > 0) defExtra["path"] = target;
+                    ctx.Event("defender", own ? "Medium" : sev, own ? $"Defender flagged FreeEDR's own program: {threat}" : $"Defender detected malware: {threat}", sp.Image, hit.Str("details"), defExtra);
                     continue;
                 }
+                if (Ps.Match(title, PublicLogonTitles) && SigmaProcess.SourceIp(hit.Str("details")) is { Length: > 0 } loginIp &&
+                    liveLogins.Contains(Wail2Ban.LoginKey(loginIp, hit.Str("timestamp")[..Math.Min(16, hit.Str("timestamp").Length)]))) continue;
                 if (Detection.SigmaExcluded(ctx.Excl["sigma"], title, sp.Parent, signers, sp.Image, sp.CmdLine) is not null) continue;
                 if (ctx.Proven.CoversSigma(title, sp.CmdLine) && ProfileOn(ctx.Proven.ProfileOf(sp.CmdLine)!)) continue;
                 newSigma++;
@@ -529,7 +555,9 @@ internal sealed class Scanner(Context ctx)
                     ["recordId"] = hit.Str("recordId"), ["ruleId"] = hit.Str("ruleId"), ["parent"] = sp.Parent, ["computer"] = hit.Str("computer"),
                 };
                 if (viaVpn.Length > 0) sigmaExtra["viaVpn"] = viaVpn;
-                ctx.Event("sigma", viaVpn.Length > 0 ? "Info" : sev, title, sp.Image.Length > 0 ? sp.Image : hit.Str("computer"),
+                var history = ModelBuilder.BeforeInstall(hit.Str("timestamp"), ctx.Cfg.InstalledAt);
+                if (history) sigmaExtra["beforeInstall"] = true;
+                ctx.Event("sigma", viaVpn.Length > 0 || history ? "Info" : sev, title, sp.Image.Length > 0 ? sp.Image : hit.Str("computer"),
                           viaVpn.Length > 0 ? $"Via: your VPN gateway {viaVpn} ¦ {hit.Str("details")}" : hit.Str("details"), sigmaExtra);
             }
             ctx.State.SetSeen("sigmaSeen", seen, 20000);
@@ -555,13 +583,29 @@ internal sealed class Scanner(Context ctx)
                 ctx.Events.Views?.WriteCve(cve);
             }
             var cveSeen = ctx.State.Seen("cveSeen");
+            var fresh = new List<JsonObject>();
             foreach (var v in res.Objects("vulns"))
             {
                 if (v.Str("id").Length == 0 || !cveSeen.Add(v.Str("id"))) continue;
                 if (ctx.Excl["cve"].Any(x => x.Str("cve") == v.Str("id") || x.Str("cve") == v.Str("cve"))) continue;
-                newCve++;
-                ctx.Event("cve", v.Str("severity").Length > 0 ? v.Str("severity") : "Medium", $"{v.Str("cve")} in {v.Str("package")} {v.Str("version")} (fixed in {v.Str("fixed")})", v.Str("package"), v.Str("summary"),
-                          new() { ["cve"] = v.Str("cve"), ["vulnId"] = v.Str("id"), ["package"] = v.Str("package"), ["version"] = v.Str("version"), ["fixed"] = v.Str("fixed"), ["path"] = v.Str("path"), ["owner"] = v.Str("owner").Length > 0 ? v.Str("owner") : null });
+                fresh.Add(v);
+            }
+            foreach (var g in fresh.GroupBy(v => $"{v.Str("package")}|{v.Str("version")}|{v.Str("path")}|{v.Str("owner")}", StringComparer.OrdinalIgnoreCase))
+            {
+                var vs = g.ToList();
+                newCve += vs.Count;
+                var worst = vs.OrderByDescending(v => Catalog.Rank(v.Str("severity")) ?? 2).First();
+                var fix = vs.Select(v => v.Str("fixed")).Where(f => f.Length > 0).Aggregate("", (a, b) => a.Length == 0 || PyVersion.Compare(b, a) > 0 ? b : a);
+                var title = vs.Count == 1
+                    ? $"{worst.Str("cve")} in {worst.Str("package")} {worst.Str("version")} (fixed in {worst.Str("fixed")})"
+                    : $"{worst.Str("package")} {worst.Str("version")}: {vs.Count} security problems (update to {fix})";
+                ctx.Event("cve", worst.Str("severity").Length > 0 ? worst.Str("severity") : "Medium", title, worst.Str("package"), worst.Str("summary"),
+                          new()
+                          {
+                              ["cve"] = worst.Str("cve"), ["vulnId"] = worst.Str("id"), ["package"] = worst.Str("package"), ["version"] = worst.Str("version"), ["fixed"] = fix,
+                              ["path"] = worst.Str("path"), ["owner"] = worst.Str("owner").Length > 0 ? worst.Str("owner") : null,
+                              ["cves"] = vs.Count > 1 ? vs.Select(v => v.Str("cve")).Distinct().ToJsonArray() : null,
+                          });
             }
             ctx.State.SetSeen("cveSeen", cveSeen, 50000);
             var toolSeen = ctx.State.Seen("toolSeen");

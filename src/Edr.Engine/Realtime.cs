@@ -460,6 +460,10 @@ internal sealed class Realtime : IDisposable
         Set("parentCmd", Cap(r["ParentCommandLine"], 600));
         Set("eventType", r["EventType"]);
         Set("integrity", r["IntegrityLevel"]);
+        var created = CreatedOf(r);
+        if (created == DateTime.MinValue) created = r.Time;
+        if (created != DateTime.MinValue && !extra.ContainsKey("eventTime"))
+            extra["eventTime"] = created.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         if (parent.Length > 0 && (parentRaw.Length == 0 || parentRaw == "-")) extra["parentResolved"] = true;
         switch (r.Id)
         {

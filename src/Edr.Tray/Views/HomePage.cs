@@ -33,13 +33,15 @@ public sealed class HomePage : UserControl
         items.Add(Hero(ov, m));
         if (!s.EngineAlive && _c.Notifier?.JustResumed != true)
         {
+            var problem = s.EngineProblem ?? EngineDiagnosis.Explain(true, true, null);
             var hb = s.Status?.S("heartbeat");
-            var since = Ps.ToDate(hb) is not null ? $"Its last sign of life was {Ui.When(hb!)}." : "It has not reported since this dashboard started.";
+            var since = Ps.ToDate(hb) is not null ? $"Its last sign of life was {Ui.When(hb!)}. " : "";
             var heroRestarts = HeroRestarts(s.EngineAlive, ov.Key);
             var log = Ui.Btn("Open engine log", "small", _c.OpenEngineLog);
-            Control fix = heroRestarts ? log : Ui.Row(6, Ui.Btn("Restart engine", "primary small", () => _c.RestartEngine().Observe()), log);
-            items.Add(Banner("", Palette.Danger, "The FreeEDR engine is not responding",
-                $"{since} Until it runs again nothing is detected and the password-guessing guard does not block. Press \"Restart engine\"{(heroRestarts ? " above" : "")} (Windows asks for administrator approval); Windows also restarts it by itself after a failure.", fix));
+            Control fix = problem.CanRestart
+                ? heroRestarts ? log : Ui.Row(6, Ui.Btn("Restart engine", "primary small", () => _c.RestartEngine().Observe()), log)
+                : Ui.Row(6, Ui.Btn("Open Windows Security", "primary small", _c.OpenProtectionHistory), Ui.Btn("Get FreeEDR Setup", "small", _c.OpenReleasePage));
+            items.Add(Banner("", Palette.Danger, problem.Title, since + problem.Text, fix));
         }
         if (Risky() is { } risky) items.Add(risky);
         if (m is not null && m.NeedsYou.Count > 0)
@@ -81,10 +83,22 @@ public sealed class HomePage : UserControl
     {
         var needs = m?.NeedsYou ?? [];
         var act = needs.Count(r => Verdicts.Danger(r).Level == Verdicts.Act);
+        var asks = needs.Count(r => r.Pinned);
+        var check = needs.Count - act - asks;
         if (!engineAlive && overallKey == "down") return (Verdicts.Act, "Act now: FreeEDR is not running", "Nothing is being watched until it runs again.");
-        if (act > 0) return (Verdicts.Act, act == 1 ? "Act now: 1 thing" : $"Act now: {act} things", "Something on this PC needs you today. Press \"Show me\".");
-        if (needs.Count > 0) return (Verdicts.Check, needs.Count == 1 ? "1 thing to check" : $"{needs.Count} things to check", "Probably nothing bad, but only you can tell. Press \"Show me\".");
+        string Rest(int n, string what) => n > 0 ? $" Also {Ui.Plural(n, what)}." : "";
+        if (act > 0) return (Verdicts.Act, act == 1 ? "Act now: 1 thing" : $"Act now: {act} things",
+            $"Something on this PC needs you today.{Rest(asks, "question")}{Rest(check, "alert")} Press \"Show me\".");
+        if (asks > 0) return (Verdicts.Check, asks == 1 ? "Was this you? 1 question" : $"Was this you? {asks} questions",
+            $"Only you can tell. Press \"Show me\" and answer Yes or No.{Rest(check, "alert")}");
+        if (check > 0) return (Verdicts.Fyi, "All good", $"Nothing urgent. {Ui.Plural(check, "alert")} to look at when you have time.");
         return (Verdicts.Fyi, "All good", "Nothing needs you. FreeEDR keeps watching this PC.");
+    }
+
+    public static Row? ShowMeTarget(TrayModel? m)
+    {
+        var needs = m?.NeedsYou ?? [];
+        return needs.FirstOrDefault(r => Verdicts.Danger(r).Level == Verdicts.Act) ?? needs.FirstOrDefault(r => r.Pinned) ?? needs.FirstOrDefault();
     }
 
     private Control Hero(Overall ov, TrayModel? m)
@@ -95,11 +109,12 @@ public sealed class HomePage : UserControl
         var img = new Image { Source = ShieldIcon.Bitmap(state, 96), Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Center };
         Button action;
         if (level == Verdicts.Act && HeroRestarts(_c.State.EngineAlive, ov.Key))
-            action = Ui.Btn("Restart engine", "danger", () => _c.RestartEngine().Observe());
-        else if (m is { NeedsYou.Count: > 0 })
+            action = _c.State.EngineProblem is { CanRestart: false }
+                ? Ui.Btn("Get FreeEDR Setup", "danger", _c.OpenReleasePage, tip: "FreeEDR's engine is gone. Setup puts it back.")
+                : Ui.Btn("Restart engine", "danger", () => _c.RestartEngine().Observe());
+        else if (ShowMeTarget(m) is { } first)
         {
-            var first = m.NeedsYou[0];
-            action = Ui.Btn("Show me", "primary", () => _c.IncidentRequested?.Invoke(first), tip: "Opens the most important alert.");
+            action = Ui.Btn("Show me", level == Verdicts.Fyi ? "small" : "primary", () => _c.IncidentRequested?.Invoke(first), tip: "Opens the most important alert.");
         }
         else
         {
@@ -137,7 +152,7 @@ public sealed class HomePage : UserControl
 
     private Control NeedsYou(TrayModel m)
     {
-        var rows = m.NeedsYou;
+        var rows = m.NeedsYou.OrderBy(r => Verdicts.Danger(r).Level == Verdicts.Act ? 0 : r.Pinned ? 1 : 2).ToList();
         var list = new StackPanel { Spacing = 0 };
         Grid.SetIsSharedSizeScope(list, true);
         for (var i = 0; i < Math.Min(rows.Count, MaxCards); i++) list.Children.Add(Card(rows[i], i == 0));
@@ -161,14 +176,15 @@ public sealed class HomePage : UserControl
         }
         else btns.Children.Add(Ui.Btn("Ignore", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), rows).Observe(), tip: "Hide it. It comes back if it happens again.")
             .Also(b => AutomationProperties.SetName(b, $"Ignore: {item.Title}")));
-        if (!r.Pinned) btns.Children.Add(Ui.Btn("Help me decide", "ghost small", () => _c.Run(new TrayAction(ActionKind.ExplainForDummies, ""), rows).Observe(), icon: "",
+        if (!r.Pinned) btns.Children.Add(Ui.Btn("Help me decide", "small", () => _c.Run(new TrayAction(ActionKind.ExplainForDummies, ""), rows).Observe(), icon: "",
             tip: ExplainPrompt.ButtonTip(ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name)).Also(b => AutomationProperties.SetName(b, $"Help me decide: {item.Title}")));
         btns.Children.Add(Ui.Btn("Full incident", "small", () => _c.IncidentRequested?.Invoke(r), icon: "").Also(b => AutomationProperties.SetName(b, $"Full incident: {item.Title}")));
         var tag = Ui.ModuleTag(e.S("blade"));
         var title = Ui.T(item.Title, "", 12.5, null, FontWeight.SemiBold);
         title.TextTrimming = TextTrimming.CharacterEllipsis;
+
         var head = new DockPanel();
-        var when = Ui.T(Ui.When(e.S("time")), "muted");
+        var when = Ui.T(Ui.When(ModelBuilder.WhenOf(e)), "muted");
         when.Margin = new Thickness(8, 0, 0, 0);
         DockPanel.SetDock(tag, Dock.Left);
         tag.Margin = new Thickness(0, 0, 8, 0);
@@ -180,7 +196,9 @@ public sealed class HomePage : UserControl
         var why = r.VerdictWhy.Length > 0 ? r.VerdictWhy : ModelBuilder.Short(what.Length > 0 ? what : e.S("detail"), 160);
         var sub = Ui.T(string.Join("  ·  ", new[] { item.Subtitle, why }.Where(x => x.Length > 0)), "muted");
         sub.TextTrimming = TextTrimming.CharacterEllipsis;
-        ToolTip.SetTip(sub, ModelBuilder.Short(what.Length > 0 ? what : e.S("detail"), 400));
+        var chainText = ChainLines(e, _c.ParentNameOf(e));
+        ToolTip.SetTip(sub, (chainText.Length > 0 ? chainText + "\n\n" : "") + ModelBuilder.Short(what.Length > 0 ? what : e.S("detail"), 400));
+        ToolTip.SetTip(title, chainText.Length > 0 ? item.Title + "\n\n" + chainText : item.Title);
         var body = Ui.Stack(1, head, sub);
         var line = new Grid { Margin = new Thickness(12, 6), ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = "needsButtons" } } };
         btns.HorizontalAlignment = HorizontalAlignment.Right;
@@ -198,6 +216,17 @@ public sealed class HomePage : UserControl
         return new Border { BorderBrush = Palette.Line, BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0), Child = d };
     }
 
+    public static string ChainLines(Rec e, string parentGuess)
+    {
+        var lineage = ActionBuilder.Lineage(e).ToList();
+        if (lineage.Count == 0) return "";
+        var lines = new List<string> { "Who started it, top to bottom:" };
+        if (ActionBuilder.ParentOf(e).Length == 0 && e.S("parentPid").Length > 0)
+            lines.Add(parentGuess.Length > 0 ? $"{parentGuess}  (PID {e.S("parentPid")}, already closed)" : $"process {e.S("parentPid")}  (already closed, name not recorded)");
+        foreach (var (path, pid) in lineage) lines.Add($"{new string(' ', (lines.Count - 1) * 2)}\u2514 {path}{(pid.Length > 0 ? $"  (PID {pid})" : "")}");
+        return string.Join("\n", lines);
+    }
+
     private Control Modules()
     {
         var grid = new UniformGrid { Columns = 5, Margin = new Thickness(0, 2, 0, 0) };
@@ -209,7 +238,9 @@ public sealed class HomePage : UserControl
             action.IsEnabled = _c.State.EngineAlive;
             action.HorizontalAlignment = HorizontalAlignment.Left;
             AutomationProperties.SetName(action, $"{(st == "paused" ? "Resume" : "Pause")} {t.Name}");
-            var body = Ui.Stack(4, Ui.T(t.Name, "h3"), Ui.Row(6, Ui.Dot(color, 8), Ui.T(status, "", 11.5, color).Also(x => x.TextWrapping = TextWrapping.Wrap)), action);
+            var nameRow = Ui.Row(6, Ui.T(t.Name, "h3"));
+            if (MainWindow.EnforcePart(t.Key) is { Length: > 0 } part && _c.State.Config.Enforce.On(part)) nameRow.Children.Add(Ui.Pill("Enforce", Palette.Danger));
+            var body = Ui.Stack(4, nameRow, Ui.Row(6, Ui.Dot(color, 8), Ui.T(status, "", 11.5, color).Also(x => x.TextWrapping = TextWrapping.Wrap)), action);
             var tile = new LinkTile(body, () => _navigate(t.Key, null));
             AutomationProperties.SetName(tile, $"{t.Name}: {status}. Press Enter to open.");
             ToolTip.SetTip(tile, $"Open {t.Name}: {t.What}");

@@ -72,10 +72,13 @@ internal sealed class Context
 
     public Action? Changed { get; set; }
 
+    public Action<JsonObject>? Alerted { get; set; }
+
     public JsonObject Event(string blade, string severity, string title, string process = "", string detail = "", JsonObject? extra = null)
     {
         var e = Events.Write(blade, severity, title, process, detail, extra);
         Changed?.Invoke();
+        Alerted?.Invoke(e);
         return e;
     }
 

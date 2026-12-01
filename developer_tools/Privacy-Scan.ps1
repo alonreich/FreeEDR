@@ -1,20 +1,4 @@
-﻿<#
-Privacy guard: fails when personal data of the PC it runs on (or any real-world data) would reach git.
-Runs from the build (EdrBuild), the pre-commit hook (-Staged) and the pre-push hook (-Commits).
-
-  Privacy-Scan.ps1                  every tracked and new (not ignored) file in the working tree
-  Privacy-Scan.ps1 -Staged          what is staged for the next commit
-  Privacy-Scan.ps1 -Commits 'a..b'  added lines, file names and messages of those commits
-  Privacy-Scan.ps1 -Path f1,f2      the given files (used by the tests)
-  -ShowValues                       print matched values unmasked (local use only)
-
-Checks: this PC's account / PC / domain name, FQDN, account SID and LAN IPs; extra private terms from
-%USERPROFILE%\.freeedr-private.txt (one per line, never committed: real email, name, public IP, home network or
-host names); real e-mail addresses; public IPv4 addresses not in developer_tools\privacy-allow.txt; real SIDs;
-"checked on the owner's PC"-style notes; live-PC dumps (Fixtures\live*, .evtx, .etl, .dmp, .pcap, .har, .log,
-key files). Exit 0 = clean, 1 = findings. Matched values are masked in the output.
-#>
-param([switch]$Staged, [string]$Commits = '', [string[]]$Path = @(), [string]$Repo, [switch]$ShowValues)
+﻿param([switch]$Staged, [string]$Commits = '', [string[]]$Path = @(), [string]$Repo, [switch]$ShowValues)
 
 $ErrorActionPreference = 'Stop'
 if (-not $Repo) { $Repo = Split-Path -Parent $PSScriptRoot }

@@ -53,6 +53,10 @@ public partial class MainWindow : Window
 
     public bool SettingsUnsaved => _settings.HasUnsaved;
 
+    public bool TrustsPending => _allowed.HasPending;
+
+    public Task<bool> ApplyTrustsNow() => _allowed.ApplyNow();
+
     public string CurrentPage => _page;
 
     public void RenderSettings(string file) => _settings.RenderFull(file);
@@ -90,16 +94,52 @@ public partial class MainWindow : Window
             .ToList();
     }
 
-    private readonly LayoutTransformControl _zoom = new();
-    public const double Comfortable = 1.12;
+    private readonly Border _modePill = Ui.Pill("Monitor only", Palette.Accent);
 
-    public void ApplySize(bool compact)
+    private void RefreshModePill()
     {
-        _zoom.LayoutTransform = compact ? null : new ScaleTransform(Comfortable, Comfortable);
-        MinWidth = compact ? 980 : Math.Round(980 * Comfortable);
-        MinHeight = compact ? 620 : Math.Round(620 * Comfortable);
+        var on = EnforceConfig.Parts.Where(_c.State.Config.Enforce.On).Select(EnforceConfig.PartName).ToList();
+        var text = on.Count == 0 ? "Monitor only" : on.Count == EnforceConfig.Parts.Length ? "Enforce" : $"Enforce: {string.Join(", ", on)}";
+        var color = on.Count == 0 ? Palette.Accent : Palette.Danger;
+        if (_modePill.Child is TextBlock t && t.Text != text) { t.Text = text; t.Foreground = color; _modePill.BorderBrush = Palette.Tint(color, 0x80); _modePill.Background = Palette.Tint(color, 0x2E); }
+        ToolTip.SetTip(_modePill, on.Count == 0 ? "FreeEDR detects and reports; it stops nothing. Each part's page has \"Switch to Enforce\"." : "These parts end what they catch and lock the file away (restorable).");
+    }
+
+    private readonly LayoutTransformControl _zoom = new();
+    public const double LargeScale = 1.12;
+    public const double CompactScale = 0.9;
+
+    public static double ScaleOf(string size) => size switch { "large" => LargeScale, "compact" => CompactScale, _ => 1.0 };
+
+    private string _size = "normal";
+
+    public void ApplySize(string size)
+    {
+        _size = size;
+        var (minW, minH, scale) = FitMinSize(ScaleOf(size), WorkArea());
+        _zoom.LayoutTransform = Math.Abs(scale - 1.0) > 0.001 ? new ScaleTransform(scale, scale) : null;
+        MinWidth = minW;
+        MinHeight = minH;
         if (Width < MinWidth) Width = MinWidth;
         if (Height < MinHeight) Height = MinHeight;
+    }
+
+    public static (double MinW, double MinH, double Scale) FitMinSize(double scale, Size? workArea)
+    {
+        double w = Math.Round(980 * scale), h = Math.Round(620 * scale);
+        if (workArea is not { } wa || wa.Width <= 0 || wa.Height <= 0) return (w, h, scale);
+        if (scale > 1.0 && (w > wa.Width || h > wa.Height)) { scale = 1.0; w = 980; h = 620; }
+        return (Math.Min(w, Math.Floor(wa.Width)), Math.Min(h, Math.Floor(wa.Height)), scale);
+    }
+
+    private Size? WorkArea()
+    {
+        try
+        {
+            var sc = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+            return sc is null ? null : new Size(sc.WorkingArea.Width / sc.Scaling, sc.WorkingArea.Height / sc.Scaling);
+        }
+        catch (Exception e) when (e is InvalidOperationException or NullReferenceException) { return null; }
     }
 
     public MainWindow(Controller c)
@@ -116,7 +156,8 @@ public partial class MainWindow : Window
             new("Ignored", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows("wail2ban", 2).Concat(VpnRows()), "Nothing trusted."),
             new("Banned", () => Rows("wail2ban", 1), "Nothing banned."),
-        ]);
+        ], Directions, viewOf: DirectionOf);
+        _lists["intrusion"].ViewChanged += () => { if (_page == "intrusion") RefreshPage(); };
         var upd = Catalog.Modules.First(t => t.Key == "updates");
         _lists["updates"] = new ListPage(c, upd.Name, "Security fixes and app updates.",
         [
@@ -138,6 +179,7 @@ public partial class MainWindow : Window
         _allowed = new AllowedPage(c);
         _settings = new SettingsPage(c, Navigate);
         c.IncidentRequested = r => IncidentWindow.Open(c, r, this);
+        c.ShowMessages = ShowMessages;
         c.Locations.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (IsVisible) RefreshPage(); });
         _snackTimer.Tick += (_, _) => { if (SnackHeld) _snackTimer.Stop(); else HideSnack(); };
         _snack = new Border
@@ -158,6 +200,7 @@ public partial class MainWindow : Window
         _snack.LostFocus += (_, _) => Dispatcher.UIThread.Post(RestartSnackTimer);
         _snackAction.Click += (_, _) => { var a = _snackDo; HideSnack(); a?.Invoke(); };
         _settings.UnsavedChanged += RefreshSettingsBadge;
+        _allowed.PendingChanged += RefreshSettingsBadge;
         _bell = new Button { Classes = { "ghost", "small" } };
         ToolTip.SetTip(_bell, "Recent messages from FreeEDR");
         AutomationProperties.SetName(_bell, "Recent messages");
@@ -165,7 +208,7 @@ public partial class MainWindow : Window
         RefreshBell();
         _zoom.Child = BuildLayout();
         Content = _zoom;
-        ApplySize(c.Prefs.Compact);
+        ApplySize(c.Prefs.Size);
         c.Clipboard = () => Clipboard;
         if (c.Prefs.Window is { } w)
         {
@@ -179,6 +222,8 @@ public partial class MainWindow : Window
             }
             if (w.Max) WindowState = WindowState.Maximized;
         }
+        Opened += (_, _) => ApplySize(_size);
+        ScalingChanged += (_, _) => ApplySize(_size);
         PositionChanged += (_, e) => { if (WindowState == WindowState.Normal) _normalPos = e.Point; };
         SizeChanged += (_, e) => { if (WindowState == WindowState.Normal) _normalSize = e.NewSize; };
         Closing += (_, _) =>
@@ -190,6 +235,11 @@ public partial class MainWindow : Window
         };
         Navigate(c.Prefs.LastPage is { Length: > 0 } lp ? lp : "home", null);
     }
+
+    public static readonly (string Key, string Label)[] Directions = [("in", "Incoming network traffic"), ("out", "Outgoing network traffic")];
+
+    public static string DirectionOf(Row r) =>
+        r.Kind == "vpn" || r.ExclList == "network" || Ps.Eq(r.Ev?.S("blade"), "network") ? "out" : "in";
 
     public static string AppsEmptyText(Services.WingetCheck w) =>
         w.Running ? "Checking for app updates with winget..."
@@ -204,7 +254,7 @@ public partial class MainWindow : Window
 
     private Control BuildLayout()
     {
-        var brand = Ui.Row(10, _logo, Ui.T("FreeEDR", "", 15, null, FontWeight.Bold), Ui.Pill("Detect-only", Palette.Accent));
+        var brand = Ui.Row(10, _logo, Ui.T("FreeEDR", "", 15, null, FontWeight.Bold), _modePill);
         brand.VerticalAlignment = VerticalAlignment.Center;
         var top = new DockPanel { Margin = new Thickness(18, 8, 14, 0) };
         ToolTip.SetTip(_engine, "The last time the FreeEDR engine (the Windows service) reported that it is working. It checks in every few seconds.");
@@ -262,6 +312,8 @@ public partial class MainWindow : Window
         if (_page == "settings" && page != "settings") _settings.RememberScroll();
         if (_page == "settings" && page != "settings" && _settings.HasUnsaved)
             Snack("Your settings changes are not saved yet. They wait in Settings until you save or discard them.", false, "Back to Settings", () => Navigate("settings", null));
+        if (_page == "allowed" && page != "allowed" && _allowed.HasPending)
+            Snack("Your trusted-app switches are not applied yet. They wait in Trusted until you apply them.", false, "Back to Trusted", () => Navigate("allowed", null));
         _page = page;
         _c.Prefs.LastPage = page;
         foreach (var (k, b) in _nav) { if (k == navKey) b.Classes.Add("active"); else b.Classes.Remove("active"); }
@@ -273,9 +325,15 @@ public partial class MainWindow : Window
         };
         if (selectId is null && page == "updates" && _host.Content != view && view is ListPage up) up.PreferTabWithRows();
         _host.Content = view;
-        _snack.Margin = new Thickness(0, 0, 0, page == "settings" ? 84 : 24);
+        MakeRoomForSnack();
         RefreshPage();
         if (selectId is not null && view is ListPage list) list.SelectAnywhere(selectId);
+    }
+
+    public void ShowMessages()
+    {
+        Navigate("all", null);
+        _activity.Select(null, 4);
     }
 
     public void ExerciseAllViews()
@@ -310,7 +368,7 @@ public partial class MainWindow : Window
         if (m is not null)
         {
             Badge("home", m.NeedsYou.Count, Palette.Danger, "need you");
-            Badge("all", m.NeedsYou.Count, Palette.Danger, "need you");
+            _navCounts["all"] = m.NeedsYou.Count > 0 ? $"{m.NeedsYou.Count} need you" : "";
             foreach (var t in Catalog.Modules)
             {
                 if (t.Key == "updates") { Badge("updates", m.Sec["cve"].Count + m.Sec["apps"].Count, Palette.BadgeNeutral, "waiting"); continue; }
@@ -319,6 +377,7 @@ public partial class MainWindow : Window
             }
         }
         RefreshNavNames();
+        RefreshModePill();
         _engine.Text = _c.State.EngineAlive ? $"Engine running  ·  last check-in {ModelBuilder.FormatWhen(_c.State.Status?.S("heartbeat"), "HH:mm:ss")}" : "Engine not running";
         _engine.Foreground = _c.State.EngineAlive ? Palette.Muted : Palette.Danger;
         RefreshPage();
@@ -336,6 +395,7 @@ public partial class MainWindow : Window
         {
             var parts = new List<string> { NavLabel(k) };
             if (k == "settings" && _settings.HasUnsaved) parts.Add("unsaved changes");
+            else if (k == "allowed" && _allowed.HasPending) parts.Add("changes not applied");
             else if (_navCounts.GetValueOrDefault(k) is { Length: > 0 } count) parts.Add(count);
             if (k == current) parts.Add("current page");
             AutomationProperties.SetName(_nav[k], string.Join(", ", parts));
@@ -349,6 +409,11 @@ public partial class MainWindow : Window
         var box = (Border)_badges["settings"].Parent!;
         box.IsVisible = unsaved;
         box.Background = Palette.BadgeWarn;
+        var pending = _allowed.HasPending;
+        _badges["allowed"].Text = pending ? "Not applied" : "";
+        var abox = (Border)_badges["allowed"].Parent!;
+        abox.IsVisible = pending;
+        abox.Background = Palette.BadgeWarn;
         RefreshNavNames();
     }
 
@@ -365,7 +430,7 @@ public partial class MainWindow : Window
                 {
                     var t = Catalog.Modules.First(x => x.Key == _page);
                     lp.SetBanner(ModuleBanner(t));
-                    if (_page == "intrusion") lp.SetHeaderExtra(Wail2BanMode());
+                    if (_page == "intrusion") lp.SetHeaderExtra(DirectionSwitch(lp.View));
                     if (_page == "updates") { lp.SetHeaderExtra(UpdatesHeader()); lp.SetBanner(UpdatesBanner(t)); }
                     lp.Refresh();
                 }
@@ -382,7 +447,11 @@ public partial class MainWindow : Window
             : HomePage.PauseButton(_c, t.PauseBlade, "Pause");
         action.IsEnabled = _c.State.EngineAlive;
         AutomationProperties.SetName(action, $"{(st == "paused" ? "Resume" : "Pause")} {t.Name}");
-        var left = Ui.Stack(3, Ui.Row(8, Ui.Dot(color, 9), Ui.T(status, "h3", null, color)), Ui.T($"Includes: {t.Includes}", "muted"));
+        if (t.Key != "intrusion" && EnforceSwitch(_c, t.Key) is { } mode) action = Ui.Row(10, mode, action).Also(r => r.VerticalAlignment = VerticalAlignment.Center);
+        var head = Ui.Row(8, Ui.Dot(color, 9), Ui.T(status, "h3", null, color));
+        if (st == "error") head.Children.Add(Ui.Btn("Show why", "link", ShowMessages));
+        var left = Ui.Stack(3, head);
+        ToolTip.SetTip(left, $"Includes: {t.Includes}");
         var d = new DockPanel();
         DockPanel.SetDock(action, Dock.Right);
         action.VerticalAlignment = VerticalAlignment.Center;
@@ -391,27 +460,45 @@ public partial class MainWindow : Window
         return new Border { Classes = { "banner" }, Background = Palette.Tint(color, 0x16), BorderBrush = Palette.Tint(color, 0x50), Child = d };
     }
 
+    public static string EnforcePart(string moduleKey) => moduleKey switch { "live" => "realtime", "malware" => "malware", "intrusion" => "network", _ => "" };
+
+    public static Control? EnforceSwitch(Controller c, string moduleKey)
+    {
+        var part = EnforcePart(moduleKey);
+        if (part.Length == 0) return null;
+        var on = c.State.Config.Enforce.On(part);
+        var pill = on ? Ui.Pill("Enforce", Palette.Danger) : Ui.Pill("Monitor only", Palette.Muted);
+        ToolTip.SetTip(pill, on ? "FreeEDR ends what it catches here and locks the file away (you can restore it). Core Windows parts are never stopped."
+                                : "FreeEDR only detects and reports here; nothing is stopped.");
+        var btn = Ui.Btn(on ? "Switch to monitor" : "Switch to Enforce", on ? "small" : "danger small", () => c.SetEnforce(part, !on).Observe(),
+            tip: on ? "Only detect and report again (Windows asks for administrator approval)"
+                    : "Stop what this part catches, keep a restorable copy (Windows asks for administrator approval)");
+        AutomationProperties.SetName(btn, $"{(on ? "Switch to monitor only" : "Switch to Enforce")}: {EnforceConfig.PartName(part)}");
+        return Ui.Row(6, pill, btn).Also(r => r.VerticalAlignment = VerticalAlignment.Center);
+    }
+
     private Control UpdatesHeader()
     {
         var w = _c.Winget;
         var when = w.Running ? "Checking for app updates..." : w.LastChecked is { } t ? $"Apps checked {Ui.When(t.ToString("s"))}" : "Apps not checked yet";
         var check = Ui.Btn(w.Running ? "Checking..." : "Check now", "small", () => { w.CheckNow(); _c.Say("Checking for app updates with winget. This takes up to a minute."); RefreshPage(); }, icon: "");
         check.IsEnabled = !w.Running;
-        var all = Ui.Btn("Update all apps", "primary small", () => _c.Run(new TrayAction(ActionKind.UpdateAllApps, ""), Rows("apps", 0).ToList()).Observe(), icon: "");
+        var hasCve = Rows("cve", 0).Any();
+        var all = Ui.Btn("Update all apps", hasCve ? "small" : "primary small", () => _c.Run(new TrayAction(ActionKind.UpdateAllApps, ""), Rows("apps", 0).ToList()).Observe(), icon: "");
         all.IsEnabled = Rows("apps", 0).Any();
         ToolTip.SetShowOnDisabled(all, true);
         ToolTip.SetTip(all, all.IsEnabled ? "Updates every app in the App updates tab with winget, one at a time"
             : w.Running ? "Wait: FreeEDR is still checking for app updates"
             : w.LastChecked is null ? "No app updates found yet: press Check now first"
             : "Nothing to update: every app winget knows is up to date");
-        var fixAll = Ui.Btn("Fix all security holes", "primary small", () => _c.Run(new TrayAction(ActionKind.UpdateCve, ""), Rows("cve", 0).ToList()).Observe());
+        var fixAll = Ui.Btn("Install all fixes", hasCve ? "primary small" : "small", () => _c.Run(new TrayAction(ActionKind.UpdateCve, ""), Rows("cve", 0).ToList()).Observe());
         fixAll.IsEnabled = Rows("cve", 0).Any() && !_c.Jobs.Busy;
         ToolTip.SetShowOnDisabled(fixAll, true);
-        ToolTip.SetTip(fixAll, fixAll.IsEnabled ? "Updates every Python package with a known security hole to its fixed version"
+        ToolTip.SetTip(fixAll, fixAll.IsEnabled ? "Updates every Python package with a known security problem to its fixed version"
             : _c.Jobs.Busy ? "Wait: an update is already running (see the list at the top of this page)"
-            : "Nothing to fix: no known security hole with a fix was found");
+            : "Nothing to fix: no known security problem with a fix was found");
         var autoCve = new CheckBox { Content = "Auto-install security fixes", IsChecked = _c.Prefs.AutoCve, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(autoCve, "Installs every fixed Python package as soon as the scan finds a security hole, without asking. You are told what was updated. The same switch is in Settings.");
+        ToolTip.SetTip(autoCve, "Installs every fixed Python package as soon as the scan finds a security problem with a fix, without asking. You are told what was updated. The same switch is in Settings.");
         autoCve.IsCheckedChanged += (_, _) =>
         {
             if (_c.Prefs.AutoCve == (autoCve.IsChecked == true)) return;
@@ -426,6 +513,7 @@ public partial class MainWindow : Window
             _c.Prefs.AutoApps = autoApps.IsChecked == true;
             _c.Say(_c.Prefs.AutoApps ? "Apps now update by themselves." : "App updates wait for you again.");
         };
+        fixAll.IsVisible = hasCve;
         var line1 = Ui.Row(10, Ui.T(w.LastProblem.Length > 0 ? w.LastProblem : when, "muted").Also(x => x.VerticalAlignment = VerticalAlignment.Center), check, fixAll, all);
         line1.HorizontalAlignment = HorizontalAlignment.Right;
         var line2 = Ui.Row(14, autoCve, autoApps);
@@ -539,18 +627,40 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(_bell, _unseenErrors > 0 ? $"Recent messages, {_unseenErrors} problems" : "Recent messages");
     }
 
-    private Control Wail2BanMode()
+    private Control DirectionSwitch(string view)
     {
-        var blocks = _c.State.Config.Wail2Ban.Block;
-        var st = _c.State.PauseState("wail2ban");
-        var label = st == "paused" ? Ui.Pill("Paused", Palette.Paused) : blocks ? Ui.Pill("Blocking on", Palette.Ok) : Ui.Pill("Report only", Palette.Warn);
-        var toggle = Ui.Btn(blocks ? "Turn blocking off" : "Turn blocking on", blocks ? "small" : "primary small", () => ToggleWail2Ban(!blocks).Observe());
-        return Ui.Row(10, label, toggle);
+        bool on;
+        string what, tip;
+        Action flip;
+        if (view == "out")
+        {
+            on = _c.State.Config.Enforce.On("network");
+            what = "Block bad servers";
+            tip = on ? "Connections from this PC to servers on a malware or phishing list are blocked in Windows Firewall."
+                     : "Connections to servers on a malware or phishing list are only reported.";
+            flip = () => _c.SetEnforce("network", !on).Observe();
+        }
+        else
+        {
+            on = _c.State.Config.Wail2Ban.Block;
+            what = "Block password guessers";
+            tip = on ? "Computers that keep guessing passwords (Remote Desktop, file sharing, SSH, SQL Server) are blocked in Windows Firewall, longer each time."
+                     : "Password guessing is only reported; nobody is blocked.";
+            flip = () => ToggleWail2Ban(!on).Observe();
+        }
+        var label = Ui.T(what, "h3").Also(t => t.VerticalAlignment = VerticalAlignment.Center);
+        var pill = _c.State.PauseState("wail2ban") == "paused" && view != "out" ? Ui.Pill("Paused", Palette.Paused) : on ? Ui.Pill("On", Palette.Ok) : Ui.Pill("Off", Palette.Muted);
+        var btn = Ui.Btn(on ? "Turn off" : "Turn on", on ? "small" : "primary small", flip, tip: tip + " Windows asks for administrator approval.");
+        AutomationProperties.SetName(btn, $"{(on ? "Turn off" : "Turn on")}: {what}");
+        ToolTip.SetTip(label, tip);
+        var row = Ui.Row(10, label, pill, btn);
+        row.VerticalAlignment = VerticalAlignment.Center;
+        return row;
     }
 
     private async Task ToggleWail2Ban(bool block)
     {
-        if (!await Dialogs.Confirm(block ? "Turn blocking on" : "Turn blocking off",
+        if (!await Dialogs.Confirm(block ? "Block password guessers" : "Stop blocking password guessers",
                 block ? "Computers that keep failing to sign in are blocked in Windows Firewall for a while (5 minutes at first, longer for repeat offenders)."
                       : "Password guessing is still detected and reported, but addresses are no longer blocked. Existing bans stay until they expire.", block ? "Turn on" : "Turn off")) return;
         await _c.SaveSettings(new System.Text.Json.Nodes.JsonObject { ["wail2ban"] = new System.Text.Json.Nodes.JsonObject { ["block"] = block } });
@@ -562,11 +672,13 @@ public partial class MainWindow : Window
         {
             _snackText.Text = text;
             AutomationProperties.SetName(_snack, text);
+            AutomationProperties.SetLiveSetting(_snack, error ? AutomationLiveSetting.Assertive : AutomationLiveSetting.Polite);
             _snack.Background = error ? Palette.Brush("#B8323F") : Palette.Brush("#2B467A");
             _snackDo = action;
             _snackAction.Content = actionLabel;
             _snackAction.IsVisible = actionLabel is not null && action is not null;
             _snack.IsVisible = true;
+            Dispatcher.UIThread.Post(MakeRoomForSnack, DispatcherPriority.Background);
             _snackTimer.Stop();
             _snackTimed = true;
             _snackTimer.Interval = TimeSpan.FromSeconds(error ? 15 : _snackAction.IsVisible ? 10 : 6);
@@ -595,6 +707,14 @@ public partial class MainWindow : Window
         _snackTimed = false;
         _snack.IsVisible = false;
         _snackDo = null;
+        _host.Padding = default;
+    }
+
+    private void MakeRoomForSnack()
+    {
+        if (!_snack.IsVisible) { _host.Padding = default; return; }
+        var h = _snack.Bounds.Height > 0 ? _snack.Bounds.Height : 48;
+        _host.Padding = new Thickness(0, 0, 0, h + _snack.Margin.Bottom + 8);
     }
 }
 
@@ -605,7 +725,7 @@ public static class ModuleStatus
         var m = c.State.Model;
         var st = c.State.PauseState(t.PauseBlade);
         if (!c.State.EngineAlive) return (Palette.Danger, "Engine stopped - nothing is being checked");
-        if (st == "error") return (Palette.Danger, "Not working - see All > Messages");
+        if (st == "error") return (Palette.Danger, "Not working");
         if (st == "paused")
         {
             var ps = ModelBuilder.PauseState(c.State.Status, t.PauseBlade);
@@ -621,7 +741,7 @@ public static class ModuleStatus
         }
         var s = m.Sec[t.Sections[0]];
         if (s.Attention > 0) return (Palette.Danger, $"On - {s.Attention} need{(s.Attention == 1 ? "s" : "")} you");
-        if (s.Count > 0) return (Palette.Ok, $"On - {s.Count} probably fine or info only");
+        if (s.Count > 0) return (Palette.Ok, $"On - {s.Count} to look at later");
         return (Palette.Ok, "On - all clear");
     }
 }

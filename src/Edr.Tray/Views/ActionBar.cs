@@ -8,9 +8,16 @@ namespace Edr.Tray.Views;
 
 public static class ActionBar
 {
-    public static WrapPanel Build(Controller c, IReadOnlyList<TrayAction> acts, IReadOnlyList<Row> rows, Func<ActionKind, string?>? icon = null, bool aiPrimary = false)
+    public static WrapPanel Build(Controller c, IReadOnlyList<TrayAction> acts, IReadOnlyList<Row> rows, Func<ActionKind, string?>? icon = null, bool aiPrimary = false, Action<TrayAction>? after = null)
     {
         var wrap = new WrapPanel();
+        async Task Go(TrayAction a)
+        {
+            wrap.IsEnabled = false;
+            try { await c.Run(a, rows); }
+            finally { wrap.IsEnabled = true; }
+            after?.Invoke(a);
+        }
         var (main, more) = ActionBuilder.MainChoices(acts);
         foreach (var a in main)
         {
@@ -22,7 +29,7 @@ public static class ActionBar
                 ActionKind.CheckIpReputation => $"Opens AbuseIPDB and VirusTotal for {a.Arg}: abuse reports, network owner (ISP), country and vendor verdicts",
                 _ => null,
             };
-            var b = Ui.Btn(a.Label, cls + " small", () => c.Run(a, rows).Observe(), icon: icon?.Invoke(a.Kind), tip: tip);
+            var b = Ui.Btn(a.Label, cls + " small", () => Go(a).Observe(), icon: icon?.Invoke(a.Kind), tip: tip);
             b.IsEnabled = c.CanRun(a);
             b.Margin = new Thickness(0, 0, 6, 6);
             wrap.Children.Add(b);
@@ -35,7 +42,7 @@ public static class ActionBar
             foreach (var a in more)
             {
                 var mi = new MenuItem { Header = a.Label, IsEnabled = c.CanRun(a) };
-                mi.Click += (_, _) => c.Run(a, rows).Observe();
+                mi.Click += (_, _) => Go(a).Observe();
                 items.Add(mi);
             }
             menu.ItemsSource = items;

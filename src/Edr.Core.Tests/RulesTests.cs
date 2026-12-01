@@ -118,7 +118,8 @@ public class ConfigTests
         Assert.True(c.Wail2Ban.Block);
         Assert.False(c.Wail2Ban.BlockRdpIpv6);
         Assert.Equal("audit", c.DefenderMode);
-        Assert.DoesNotContain("enforce", c.ToJson().ToJsonString());
+        Assert.DoesNotContain("\"enforce\"", c.ToJson().ToJsonString());
+        Assert.False(c.Enforce.Realtime || c.Enforce.Malware || c.Enforce.Network);
     }
 
     [Fact]
@@ -131,7 +132,8 @@ public class ConfigTests
         Assert.Equal("audit", c.DefenderMode);
         Assert.False(c.Wail2Ban.Block);
         Assert.Equal(5, c.Wail2Ban.FailCount);
-        Assert.DoesNotContain("enforce", c.ToJson().ToJsonString());
+        Assert.DoesNotContain("\"enforce\"", c.ToJson().ToJsonString());
+        Assert.False(c.Enforce.Realtime || c.Enforce.Malware || c.Enforce.Network);
     }
 
     [Fact]

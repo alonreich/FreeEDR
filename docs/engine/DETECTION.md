@@ -171,7 +171,12 @@ that step (it is never run unsandboxed). Hayabusa's `update-rules` downloads fro
 (audit 2026-11-07, finding 4): it runs on a fresh copy of the rules (a git checkout) in `data\sandbox\hayabusa-rules\`;
 only an update with exit code 0 and at least 1,000 rules is copied into a new `bin\hayabusa\rules.new\` (inheriting the
 admin-only folder's permissions, not the work folder's low-integrity label) and swapped in with one rename; otherwise
-the installed rules stay and the step says why. The tools' version checks run in the sandbox as well.
+the installed rules stay and the step says why. Hayabusa exits 0 even when its download fails, so its `[ERROR]` lines
+are read too (`ToolOutput.RuleUpdateFailure`; colour codes are stripped from `scan.log` by `ToolOutput.Clean`): a failed
+download keeps the installed rules and says how old they are; the step counts as a problem only once the rules are older
+than 30 days (`Scanner.StaleRulesDays`, state `sigmaRulesUpdated`). Known: inside the sandbox, Hayabusa's git download can
+fail with "No credentials were available in the client certificate", so rules may stay at their installed version. The
+tools' version checks run in the sandbox as well.
 
 Scheduling: at each `scanTimes` slot; a slot missed while the PC was off runs 5 minutes after the engine starts. Scan now
 at most every 2 minutes. A scan running over 2 hours is cancelled. Pausing `edr`/`sigma`/`cve` cancels a running scan.
@@ -192,7 +197,10 @@ Steps (result `data\scan-result.json`, log `data\scan.log`):
 * **A2. Start-up check** (`Sweep.Run`, skipped while `malware` is paused): see the `sweep` / `exposure` rows in §1; the
   findings go into `scan-result.json` `sweep` and become events in `Scanner.Complete`.
 * **First deep Sigma scan**: until a Sigma step succeeded once (`state.json` `deepSigmaDone`) the lookback is
-  `Scanner.DeepLookback` (30d) instead of `sigmaLookback`, so traces from before FreeEDR are found.
+  `Scanner.DeepLookback` (30d) instead of `sigmaLookback`, so traces from before FreeEDR are found. A hit whose event time
+  is before `installedAt` is history: recorded as Info with `beforeInstall`, never a *Was this you?* question, verdict
+  FYI "before FreeEDR was installed" (`ModelBuilder.BeforeInstall`; older events are recognised when shown from
+  `status.json` `installedAt`).
 * **C. CVE**: `osv-scanner scan source -r <dir> --x-plugins python/wheelegg --format json` (the default plugins read only
   lock files, never installed packages) for every account's `AppData\Local\Programs\Python` and
   Store Python packages; one row per vulnerability group with a released fix newer than the installed version, with
@@ -216,7 +224,15 @@ scan runs and why not (detection paused, or a manual scan started less than 2 mi
 ## 5. Defender and health
 * Defender events: 1116 (malware; Severe → Critical, High → High, else Medium), 1121 (ASR blocked), 1123 (CFA blocked),
   1122 / 1124 (audit mode: would have blocked, Low, never notified). Only Defender threat allows hide a detection
-  (`Detection.DefenderExcluded`: the threat ID, or the threat name for the Sigma scan of the Defender log); real-time allows,
+  (`Detection.DefenderExcluded`: the threat ID, or the threat name for the Sigma scan of the Defender log). The Sigma scan of the Defender log reads the
+  threat ID from the details (`Defender.ThreatIdFrom`: "Threat ID:" or the FWLink's `threatid=`), so *Trust in Defender*
+  works for those alerts too; without an ID the button is not offered (*Open Windows Security* instead). Restore and
+  delete events (1009, 1011, 1012, 1013: `Defender.NotDetectionEvents`) are not turned into "Defender detected malware".
+  A detection of one of FreeEDR's four programs in `bin\` or Setup's temporary `setup-src\bin\` (`Defender.IsOwnProgram`
+  through `OwnProcess.IsOwnExe`) is `kind: own`, Medium, titled "Defender flagged FreeEDR's own program" (a
+  machine-learning false alarm on new, unsigned programs; Setup excludes the four program files) and never offers a
+  threat-name allow; older alerts about those files are recognised when shown (`Defender.IsOwnAlert`: badge *Check*, own
+  explanation, Defender-specific goal from `Plain.Goal`); real-time allows,
   trusted folders and trusted-app profiles never hide Defender detections (QA round 8). The two always-audit ASR rules (`01443614-…`, `d1e49aac-…`) are not listed.
 * Defender status every 10 minutes (`Defender.Status`, Windows PowerShell's `Get-MpComputerStatus`/`Get-MpPreference`).
 * `status.json` health: `backlog` (queue + YARA queue), `dropped` (YARA skipped), `intakeDropped` (records the intake
@@ -444,3 +460,38 @@ severity from the rule, drops it while `realtime` is paused or a clipboard allow
 per hour (`status.json` `clipboard`), and the event is visible to that account and administrators only. Off with
 `clipboard.watch = false` (read by each dashboard). FreeEDR never changes or clears the clipboard; the copied text is never
 stored, only the excerpt in the alert.
+
+## 12. Enforce (`Edr.Core\Enforcement`, `Edr.Engine\Enforce.cs`)
+* Per part, off by default (`enforceMode`): Running programs (`realtime`), Malware (`ioc`, `yara`, `sweep`), Network &
+  sign-ins (`network` threat-list connections). Windows log check, Defender and Updates are never enforced.
+* Every alert the engine writes goes through `Context.Alerted` → `EnforceWorker.Consider`, which posts the work to the
+  `Context.Enforcer` worker (never the main loop). `Enforcement.Plan` acts only when the part is on and `Verdicts.Of` says
+  needs-you and the alert is not a "Was this you?" question, and never on core Windows processes, FreeEDR, or
+  Microsoft-signed files under the Windows folder (`NeverStop`). A Windows tool (LOLBin) only has that process ended;
+  its file is never moved (`MayQuarantine`).
+* Actions: end the PID after checking that it still runs the same image (`Win32.ImageAndStart`), move the file to
+  `data\enforce-quarantine\<id>.quarantine` (admin-only, SHA256 + `<id>.json`), or add an outbound firewall block
+  (`FreeEDR enforce: block outbound <ip>`, public addresses only). Each act writes `system` / `enforced` with `alertId`,
+  `quarantineId` / `blockedIp`, and a forensic audit line. More than `Enforcement.MaxPerMinute` (5) acts in a minute:
+  the part stops acting (High `enforce-tripped`) until it is switched off and on again.
+* Undo: the `restore` verb (COMMANDS_AND_IPC §3); the dashboard's *Restore and trust* also adds the alert's default trust.
+
+## 13. Built-in noise rules (2026-11-30)
+* `ModelBuilder.CmdMakers`: a command line already seen with a signed (non-LOLBin) parent makes the same command line
+  without a parent (typical for Windows-log rows) probably fine.
+* `Verdicts.IsTestRunStartupEntry`: a Microsoft-signed `testhost.exe` / `vstest.console.exe` writing a Run key that points
+  into a `Temp\...Test...` folder is Info.
+* `Detection.IsTextSearch`: grep / ripgrep / findstr matching words of the tampering, credential-dump or account rules is
+  built-in benign.
+* `ModuleProbe.Grace`: the network-loop health check must fail for 10 minutes before an alert; the sensor canary is not
+  judged in the first minutes after a resume.
+* Scans write one `cve` event per package / version / path with a `cves` list.
+* `Detection.IsUnixShell`: the same rules matched only in a Git-bash / sh command line (outside the Windows folder) are
+  built-in benign: a real change starts sc.exe, PowerShell or another Windows tool, which is checked on its own.
+* `Detection.IsOwnEngineExclusion`: Defender (MsMpEng) writing the registry record of exactly one of FreeEDR's own
+  exclusions (`Exclusions\Processes|Paths\` + one of the four programs `OwnProcess.IsOwnExe` knows, or `<install>\setup-src`)
+  is built-in benign; any other exclusion still alerts.
+* `ModelBuilder.IsWindowsTalkingToMicrosoft`: a System32 rundll32 running as SYSTEM or a service account, signed by
+  Microsoft (catalog signatures count, `Native\CatalogSignature`), connecting to an address whose RDAP owner is Microsoft
+  (`data\netrep\owners.json`, looked up by `NetWatch.WantOwner`) is Info.
+* Realtime alerts carry `eventTime` (when Sysmon saw it); the dashboard shows it and says when the alert was read later.

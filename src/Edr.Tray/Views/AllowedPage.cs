@@ -12,6 +12,16 @@ public sealed class AllowedPage : UserControl
     private readonly ListPage _list;
     private readonly Dictionary<string, bool> _want = [];
 
+    public bool HasPending => _want.Count > 0;
+
+    public event Action? PendingChanged;
+
+    public async Task<bool> ApplyNow()
+    {
+        await Apply();
+        return _want.Count == 0;
+    }
+
     public AllowedPage(Controller c)
     {
         _c = c;
@@ -55,6 +65,7 @@ public sealed class AllowedPage : UserControl
                     if ((sw.IsChecked == true) == _c.State.IsProfileOn(id)) _want.Remove(id); else _want[id] = sw.IsChecked == true;
                     pendingNote.Text = PendingText();
                     SyncApply();
+                    PendingChanged?.Invoke();
                 };
                 var installed = Profiles.IsInstalled(p);
                 var title = Ui.Row(8, Ui.T(p.Name, "h3"));
@@ -76,13 +87,14 @@ public sealed class AllowedPage : UserControl
         return new ScrollViewer { Content = Ui.Stack(14, Ui.Card(head), apps).Also(s => { s.MaxWidth = 1000; s.HorizontalAlignment = HorizontalAlignment.Left; }) };
     }
 
-    private string PendingText() => _want.Count == 0 ? "" : $"{Ui.Plural(_want.Count, "change")} not applied yet - click Apply changes.";
+    private string PendingText() => _want.Count == 0 ? "" : $"{Ui.Plural(_want.Count, "change")} not applied yet. Press Apply changes.";
 
     private async Task Apply()
     {
         if (_want.Count == 0) { _c.Say("Nothing to apply: no switch was changed."); return; }
         if (await _c.SetProfiles(new Dictionary<string, bool>(_want))) _want.Clear();
         _list.Refresh();
+        PendingChanged?.Invoke();
     }
 
     public void Refresh() => _list.Refresh();

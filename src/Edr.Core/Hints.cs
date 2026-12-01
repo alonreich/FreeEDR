@@ -82,7 +82,7 @@ public static class Hints
         ["network"] = ("A program on this PC talked to an internet address or looked up a domain name that is on a public threat list (botnet command servers, hijacked networks, malware, phishing and scam sites). FreeEDR only reports it; nothing was blocked.",
             "If you do not know why the program goes there, scan it with Microsoft Defender and check the address with the reputation buttons below. If it is a service you use and trust, trust the address or domain so it is no longer reported."),
         ["clipboard"] = ("Something dangerous was put on your clipboard.", "Do not paste it anywhere until you know where it came from."),
-        ["exposure"] = ("A door into this PC is open to other networks: a service listens for connections and the Windows Firewall lets anyone reach it, including from the internet when your router forwards it.",
+        ["exposure"] = ("A port into this PC is open to other networks: a service listens for connections and the Windows Firewall lets anyone reach it, including from the internet when your router forwards it.",
             "If you do not use it from outside, close it: turn the service off or limit the firewall rule to your own network. If you do use it, prefer a VPN and strong passwords."),
     };
 
@@ -90,6 +90,8 @@ public static class Hints
     {
         ["malware"] = ("Microsoft Defender detected malware and handled it (usually quarantined).",
             "Nothing to do. Windows Security > Protection history shows the details. Only if you are sure it is a false alarm: trust it."),
+        ["own"] = ("Microsoft Defender flagged one of FreeEDR's own programs. New programs that few people use yet often get a false alarm from Defender's machine learning (threat names ending in \"!ml\").",
+            "Since installation Defender skips FreeEDR's engine. If Defender removed a FreeEDR file, run FreeEDR Setup again to repair it. Do not trust the threat name in Defender: that would also hide real malware with the same name."),
         ["asr"] = ("Microsoft Defender attack surface reduction blocked a risky action.", "If you know and need this program, trust it."),
         ["cfa"] = ("Controlled folder access (ransomware protection) blocked an app from changing files in your protected folders.", "If you know the app, trust it."),
         ["asr-audit"] = ("Microsoft Defender attack surface reduction would have blocked this action. It runs in audit mode, so nothing was stopped.",
@@ -102,7 +104,17 @@ public static class Hints
     {
         if (e is null) return ("", "");
         if (e.T("rule") && Rules.TryGetValue(e.S("rule"), out var r)) return r;
+        if (Defender.IsOwnAlert(e)) return DefenderKinds["own"];
         if (Ps.Eq(e.S("blade"), "defender") && DefenderKinds.TryGetValue(e.S("kind"), out var d)) return d;
+        if (Ps.Eq(e.S("blade"), "wail2ban") && Ps.Eq(e.S("kind"), "cracked"))
+            return ("An address that had failed to sign in several times then signed in successfully: the password may have been guessed.",
+                    "If it was not you, change that account's password now, ban the address, and limit Remote Desktop / SSH to your network or a VPN.");
+        if (Ps.Eq(e.S("blade"), "wail2ban") && Ps.Eq(e.S("kind"), "spray"))
+            return ("Many different addresses are guessing the password of one account, each staying under the ban limit (a spread-out attack).",
+                    "Use a long, unique password for that account and close Remote Desktop / SSH / file sharing to the internet. With blocking on, FreeEDR already blocked the addresses.");
+        if (Ps.Eq(e.S("blade"), "wail2ban") && Ps.Eq(e.S("kind"), "lockout"))
+            return ("Windows locked an account because of too many wrong passwords.",
+                    "If you mistyped it yourself, nothing to do. If not, someone is guessing that account's password: check \"Network & sign-ins\" for the address.");
         if (Ps.Eq(e.S("blade"), "wail2ban") && Ps.Eq(e.S("kind"), "login"))
             return ("Someone signed in to this PC from the internet with a valid password (Remote Desktop or file sharing).",
                     "If it was you (for example from your phone or another network), answer \"Yes, it was me\". If not, ban the address, change that account's password and limit Remote Desktop to your network or a VPN.");

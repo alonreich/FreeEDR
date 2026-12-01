@@ -102,7 +102,7 @@ public class UiAudit7Tests
         Assert.Contains("foreach (var fixedCard in new[] { _you, _auto })", s);
         Assert.Contains("_advanced.Children.Add(_upd)", s);
         Assert.Contains("Row(\"Size\"", s);
-        Assert.Contains("new ScaleTransform(Comfortable, Comfortable)", Src(@"src\Edr.Tray\MainWindow.axaml.cs"));
+        Assert.Contains("public static double ScaleOf(string size)", Src(@"src\Edr.Tray\MainWindow.axaml.cs"));
     }
 
     [Fact]

@@ -10,7 +10,7 @@ namespace Edr.Engine;
 
 internal sealed class Engine : IDisposable
 {
-    private sealed record Watch(string Sid, string Channel, string XPath);
+    private sealed record Watch(string Sid, string Channel, string XPath, bool Optional = false);
     private sealed record Item(string Sid, string? Xml, string? Bookmark, int Error);
 
     private static readonly Watch[] Watches =
@@ -22,6 +22,9 @@ internal sealed class Engine : IDisposable
         new("logon-ok", "Security", "*[System[(EventID=4624)] and EventData[Data[@Name='LogonType']='3' or Data[@Name='LogonType']='10']]"),
         new("clear-sec", "Security", "*[System[(EventID=1102)]]"),
         new("clear-sys", "System", "*[System[(EventID=104)]]"),
+        new("w2b-lockout", "Security", "*[System[(EventID=4740)]]"),
+        new("w2b-sql", "Application", "*[System[(EventID=18456)]]"),
+        new("w2b-ssh", "OpenSSH/Operational", "*[System[(EventID=4)]]", Optional: true),
     ];
 
     private readonly Context _ctx;
@@ -60,6 +63,8 @@ internal sealed class Engine : IDisposable
     private readonly AutoResetEvent _commandSignal = new(false);
     private Thread? _commandThread;
 
+    internal EnforceWorker Enforce { get; }
+
     public Engine(EdrPaths paths)
     {
         _ctx = new Context(paths);
@@ -76,6 +81,8 @@ internal sealed class Engine : IDisposable
         _watch = new Watchdog(_ctx);
         _rt.Canary = _watch.SawCanary;
         _ctx.Changed = _pipe.Changed;
+        Enforce = new EnforceWorker(_ctx);
+        _ctx.Alerted = e => { Enforce.Consider(e); _net.WantOwner(e); };
         _pipe.Queued = () => _commandSignal.Set();
     }
 
@@ -292,6 +299,9 @@ internal sealed class Engine : IDisposable
             case "rt-sysmon": _rt.Handle(r); break;
             case "def": _def.Handle(r); break;
             case "logon-ok": _w2b.LogonSuccess(r); break;
+            case "w2b-lockout": if (!replay) _w2b.Lockout(r); break;
+            case "w2b-sql": _w2b.SqlFailure(r, replay); break;
+            case "w2b-ssh": _w2b.SshEvent(r, replay); break;
             case "clear-sec" or "clear-sys": LogCleared(r); break;
         }
     }
@@ -343,6 +353,10 @@ internal sealed class Engine : IDisposable
             }
             _watchErrors.Remove(w.Sid);
             _ctx.Log.Info($"Watching {w.Channel}{(bm is not null ? " from bookmark" : "")}");
+        }
+        catch (IOException e) when (w.Optional)
+        {
+            _ctx.Log.Info($"{w.Channel} is not on this PC: not watched ({e.Message})");
         }
         catch (IOException e)
         {
@@ -572,7 +586,8 @@ internal sealed class Engine : IDisposable
             ["heartbeat"] = DateTime.Now.ToString("s", CultureInfo.InvariantCulture),
             ["engineStarted"] = _ctx.Started.ToString("s", CultureInfo.InvariantCulture),
             ["version"] = Version(),
-            ["mode"] = "detect-only",
+            ["mode"] = EnforceConfig.Parts.Any(_ctx.Cfg.Enforce.On) ? "enforce" : "detect-only",
+            ["enforceMode"] = new JsonObject { ["realtime"] = _ctx.Cfg.Enforce.Realtime, ["malware"] = _ctx.Cfg.Enforce.Malware, ["network"] = _ctx.Cfg.Enforce.Network },
             ["backlog"] = backlog,
             ["dropped"] = _rt.Dropped,
             ["intakeDropped"] = Interlocked.Read(ref _intakeDropped),

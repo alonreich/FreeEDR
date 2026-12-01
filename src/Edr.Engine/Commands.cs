@@ -150,6 +150,27 @@ internal sealed class Commands(Context ctx, Wail2Ban w2b, Scanner scanner)
                 ctx.Event("system", cmd.Str("severity"), cmd.Str("title"), cmd.Str("process"), cmd.Str("detail"), extra);
                 break;
             }
+            case "restore":
+            {
+                var ip = cmd.Str("ip");
+                var ok = ip.Length > 0 ? ctx.FirewallChange(() => Firewall.RemoveEnforceBlock(ip)) : false;
+                var msg = ip.Length > 0 ? (ok ? $"{ip} is no longer blocked" : $"{ip} could not be unblocked") : "";
+                if (ip.Length == 0)
+                {
+                    var r = ctx.Outside(() =>
+                    {
+                        try { return Enforcement.Restore(ctx.Paths.EnforceQuarantineDir, cmd.Str("id")); }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (false, ex.Message, (JsonObject?)null); }
+                    });
+                    ok = r.Item1; msg = r.Item2;
+                }
+                ctx.Audit("RESTORE", "enforce", user, msg, $"Forensic Audit: '{user}' restored an item Enforce had stopped");
+                ctx.Event("system", ok ? "Info" : "Medium", ok ? "Restored after Enforce" : "Could not restore after Enforce", detail: msg,
+                          extra: new() { ["kind"] = "audit", ["action"] = "restore", ["user"] = user, ["quarantineId"] = cmd.Str("id").Length > 0 ? cmd.Str("id") : null });
+                if (!ok) return NotDone(msg);
+                LastNote = "done";
+                break;
+            }
             case "set-config" when trusted:
             {
                 var req = (JsonObject)cmd["config"]!;

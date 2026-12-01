@@ -13,6 +13,7 @@ public sealed class EdrPaths
     public const string EngineMutex = @"Global\FreeEDR-Engine";
     public const string EventSource = "wail2ban";
     public const string FwRulePrefix = "a a a wail2ban block IP:";
+    public const string FwEnforcePrefix = "FreeEDR enforce: block outbound";
     public const string UsersSid = "S-1-5-32-545";
     public const string AdminsSid = "S-1-5-32-544";
     public const string SystemSid = "S-1-5-18";
@@ -112,7 +113,8 @@ public sealed class EdrPaths
     public string NetRepDir => Path.Combine(DataDir, "netrep");
     public string NetOwnersFile => Path.Combine(NetRepDir, "owners.json");
     public string FeedKeyFile => EdrConfig.FeedKeyFile(ConfigFile);
-    public IEnumerable<string> AdminOnlyDirs => [ArchiveDir, VelociraptorDataDir, .. SetupBackupDirs()];
+    public string EnforceQuarantineDir => Path.Combine(DataDir, "enforce-quarantine");
+    public IEnumerable<string> AdminOnlyDirs => [ArchiveDir, VelociraptorDataDir, EnforceQuarantineDir, .. SetupBackupDirs()];
 
     public IEnumerable<string> SetupBackupDirs()
     {

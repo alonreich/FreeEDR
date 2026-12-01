@@ -5,7 +5,7 @@ using Avalonia.Media.Imaging;
 
 namespace Edr.Tray;
 
-public enum ShieldState { Protected, Attention, Paused, Broken }
+public enum ShieldState { Protected, Attention, Paused, Broken, Alert }
 
 public static class ShieldIcon
 {
@@ -41,7 +41,7 @@ public static class ShieldIcon
                     ctx.DrawLine(pen, new Point(10.5, 16), new Point(14.5, 20));
                     ctx.DrawLine(pen, new Point(14.5, 20), new Point(21.5, 11.5));
                     break;
-                case ShieldState.Attention:
+                case ShieldState.Attention or ShieldState.Alert:
                     ctx.DrawLine(pen, new Point(16, 9.5), new Point(16, 17.5));
                     ctx.DrawEllipse(Brushes.White, null, new Point(16, 22.5), 1.9, 1.9);
                     break;
@@ -80,6 +80,6 @@ public static class ShieldIcon
 
     public static ShieldState From(string overallKey) => overallKey switch
     {
-        "ok" => ShieldState.Protected, "attention" => ShieldState.Attention, "paused" => ShieldState.Paused, _ => ShieldState.Broken,
+        "ok" => ShieldState.Protected, "attention" => ShieldState.Attention, "act" => ShieldState.Alert, "paused" => ShieldState.Paused, _ => ShieldState.Broken,
     };
 }

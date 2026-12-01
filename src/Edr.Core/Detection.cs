@@ -76,6 +76,14 @@ public static class Detection
         if (Ps.Eq(rule, "Event log cleared") && sysmonId == 1 && image.Length > 0 &&
             !Ps.Match(Ps.Leaf(image), @"^(wevtutil|powershell|pwsh|powershell_ise|cmd)\.exe$"))
             return "the words only appeared in another program's command line (for example a text search), nothing was cleared";
+        if (sysmonId == 1 && rule is "FreeEDR or Sysmon tampering" or "Defender tampering" or "Shadow copy or recovery tampering" or "Credential dumping tool" or "LSASS memory dump" or "New user or admin group change")
+        {
+            if (IsTextSearch(image)) return "a text search (grep / ripgrep / findstr) only looked for these words; a search tool cannot change anything";
+            if (IsUnixShell(image))
+                return "the words only appear in a Git-bash / sh command line (for example a script or a file being edited); a real change would start sc.exe, PowerShell or another Windows tool, which FreeEDR checks on its own";
+        }
+        if (sysmonId is 12 or 13 or 14 && Ps.Eq(rule, "Defender exclusion added") && Ps.Eq(Ps.Leaf(image), "MsMpEng.exe") && IsOwnEngineExclusion(detail))
+            return "Microsoft Defender recorded the exclusion FreeEDR Setup adds for FreeEDR's own engine only";
         if (Ps.Eq(rule, "regsvr32/rundll32 script abuse") && OpenUrlRx.IsMatch(detail.Trim()))
             return "Windows opening a web link (https://) in your browser";
         if (sysmonId is 12 or 14 && Ps.Eq(rule, "Startup entry added or changed (Run key)") &&
@@ -83,6 +91,25 @@ public static class Detection
             return "a start-up entry was removed, not added";
         return null;
     }
+
+    public static bool IsUnixShell(string image) => image.Length > 0 && Ps.Match(Ps.Leaf(image), @"^(bash|sh|dash|zsh)\.exe$") &&
+        !image.StartsWith(EdrPaths.SystemRoot + "\\", StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsOwnEngineExclusion(string detail)
+    {
+        var root = EdrPaths.DefaultRoot;
+        var key = detail.Split(" = ")[0].Trim();
+        foreach (var kind in new[] { @"\Exclusions\Processes\", @"\Exclusions\Paths\" })
+        {
+            var i = key.LastIndexOf(kind, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) continue;
+            var target = key[(i + kind.Length)..];
+            if (OwnProcess.IsOwnExe(target, root) is not null || Ps.Eq(target, Path.Combine(root, "setup-src"))) return true;
+        }
+        return false;
+    }
+
+    public static bool IsTextSearch(string image) => image.Length > 0 && Ps.Match(Ps.Leaf(image), @"^(grep|egrep|fgrep|rg|findstr|ag)\.exe$");
 
     public static JsonObject? RealtimeExcluded(IEnumerable<JsonObject> realtimePath, IEnumerable<JsonObject> realtime, string rule, string image, string parent,
                                                string detail, Func<int, IReadOnlyList<string>>? ancestors, ISignerLookup signers)

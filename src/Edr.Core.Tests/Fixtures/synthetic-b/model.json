@@ -1,9 +1,9 @@
 {
   "now": "2026-11-02T11:05:30",
   "overall": {
-    "key": "attention",
-    "text": "5 things need you",
-    "sub": "EDR is paused until you resume it; The password-guessing guard is paused until 23:45. Look at the cards below: each one says in plain words what happened and what to do. Everything else is probably fine."
+    "key": "act",
+    "text": "Act now: 5 things",
+    "sub": "All detection is paused until you resume it; Network & sign-ins is paused until 23:45. Open FreeEDR: each card says in plain words what happened and what to do."
   },
   "attention": 5,
   "pinned": 0,
@@ -23,7 +23,7 @@
             "cols": [
               "● Critical",
               "2026-11-01 10:11:00",
-              "YARA file scan",
+              "Malware (YARA file scan)",
               "YARA match: Ransom_Note",
               "r.exe",
               ""
@@ -40,7 +40,7 @@
             "cols": [
               "● Critical",
               "2026-11-01 10:09:00",
-              "Malware hash (IOC)",
+              "Malware (known-malware fingerprint)",
               "Known malware: Mimi",
               "m.exe",
               ""
