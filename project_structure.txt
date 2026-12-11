@@ -4,6 +4,10 @@ Every AI agent session starts here. Read this file, then ONLY the docs the routi
 task. Do not read every doc: each file under docs\ starts with a "Read for:" line, so you can stop early if it does not
 apply.
 
+PRIVATE DATA
+  Keys, passwords, real names and real settings are never in this folder. If needed, they are in
+  ..\Projects_Sensitive_Data\FreeEDR\ (its README.md says what each file is for).
+
 WHAT FreeEDR IS
   Free single-PC EDR + Wail2Ban for Windows 10/11 x64, built from free tools (Sysmon, YARA, Hayabusa/Sigma,
   OSV-Scanner, Velociraptor, Microsoft Defender). MONITOR-ONLY BY DEFAULT: it detects, explains and logs. A part the user
@@ -116,7 +120,7 @@ WHAT FreeEDR IS
     obj\, build.log               build output (safe to delete)
     developer_tools\              developer utilities (scorch-earth uninstaller, code exporter, console font)
     developer_tools\Find_and_Remove_Comments.cmd   comment remover, no switches: lists the comments in uncommitted files,
-                                  then asks y/n (shared tool of the Sanitization project; replaces the old .py)
+                                  then asks y/n (shared tool of the Sanitization project)
     developer_tools\Sanitize_Check.cmd   leak check before every commit: only what the next push would newly publish
     developer_tools\Privacy-Scan.ps1 + privacy-allow.txt   privacy guard: fails on this PC's account / PC / host
                                   name, SID, LAN IP, real e-mails, unlisted public IPs, real SIDs, notes about a real
