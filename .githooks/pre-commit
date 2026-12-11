@@ -5,3 +5,4 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/developer_tools/P
   echo "Commit blocked by the privacy guard: remove the data above (or fix developer_tools/privacy-allow.txt for a fake test IP)." >&2
   exit 1
 }
+exec "$root/.githooks/leak-check" --staged

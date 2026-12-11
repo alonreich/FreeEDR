@@ -101,7 +101,7 @@ internal static class Release
         Config cfg = ctx.Config;
         Versioning.Stamp(cfg, ctx, log);
         if (cfg.ChangelogPromote && cfg.ChangelogLatest is null) Versioning.Promote(ctx.Root, cfg.Changelog, cfg.ChangelogPending, plan.Version, cfg.ChangelogFormat);
-        Versioning.Promote(ctx.Root, cfg.TechChangelog, cfg.TechChangelogPending, plan.Version);
+        Versioning.Promote(ctx.Root, cfg.TechChangelog, cfg.TechChangelogPending, plan.Version, cfg.TechChangelogFormat);
         if (cfg.NotesPromote is not null) Steps.Run([cfg.NotesPromote], ctx, log);
         var add = new List<string> { "add", "--" };
         add.AddRange(cfg.VersionFiles.Select(f => f.Path));
@@ -151,6 +151,18 @@ internal static class Release
         if (vc == 0 && !view.Contains("\"isDraft\":true", StringComparison.Ordinal)) return null;
         log.Info($"[RELEASE] HEAD is the pushed release commit of {tag}, but that release is not published: finishing it first.");
         return tag;
+    }
+
+    public static bool PublishWithScript(Plan plan, Context ctx, Log log)
+    {
+        List<string> cmd = ctx.Config.PublishScript;
+        if (cmd.Count == 0) { log.Error("ERROR: [PUBLISH] release.publish is \"script\" but release.script is empty in build/app.json."); return false; }
+        string sha = Cli.Git("rev-parse", "HEAD").Out.Trim();
+        List<string> args = cmd.Skip(1).Select(a => a.Replace("{version}", plan.Version, StringComparison.Ordinal)
+            .Replace("{tag}", plan.Tag, StringComparison.Ordinal).Replace("{sha}", sha, StringComparison.Ordinal)).ToList();
+        log.Info($"[PUBLISH] Publishing {plan.Tag} from this PC ({Path.GetFileName(args.FirstOrDefault(a => a.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)) ?? cmd[0])})...");
+        if (Cli.Stream(cmd[0], args, log, ctx.Root) != 0) { log.Error("ERROR: [PUBLISH] The publish script failed (see above)."); return false; }
+        return true;
     }
 
     public static bool Publish(Plan plan, Context ctx, Log log)

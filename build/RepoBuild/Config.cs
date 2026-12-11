@@ -21,6 +21,7 @@ internal sealed class Config
     public string ChangelogPending { get; init; } = "Unreleased";
     public string? TechChangelog { get; init; }
     public string TechChangelogPending { get; init; } = "Unreleased";
+    public string TechChangelogFormat { get; init; } = "## v{version} ({date})";
     public required List<Step> Checks { get; init; }
     public required List<Step> Build { get; init; }
     public required List<string> Clean { get; init; }
@@ -40,6 +41,7 @@ internal sealed class Config
     public bool RequireSigning { get; init; }
     public bool ChangelogPromote { get; init; } = true;
     public string? Workflow { get; init; }
+    public required List<string> PublishScript { get; init; }
     public string? ChangelogLatest { get; init; }
     public string ChangelogFormat { get; init; } = "## v{version} ({date})";
 
@@ -76,6 +78,7 @@ internal sealed class Config
             ChangelogPending = Str(changelog, "pending") ?? "Unreleased",
             TechChangelog = Str(tech, "path"),
             TechChangelogPending = Str(tech, "pending") ?? "Unreleased",
+            TechChangelogFormat = Str(tech, "format") ?? "## v{version} ({date})",
             Checks = Steps(r, "checks"),
             Build = Steps(r, "build"),
             Clean = Strings(r, "clean"),
@@ -94,6 +97,7 @@ internal sealed class Config
             NotesFile = Str(Get(r, "notes"), "file"),
             ChangelogPromote = !(changelog.ValueKind == JsonValueKind.Object && changelog.TryGetProperty("promote", out JsonElement pr) && !pr.GetBoolean()),
             Workflow = Str(release, "workflow"),
+            PublishScript = Strings(release, "script"),
             ChangelogLatest = Str(changelog, "latest"),
             ChangelogFormat = Str(changelog, "format") ?? "## v{version} ({date})",
             RequireSigning = sign.ValueKind == JsonValueKind.Object && sign.TryGetProperty("required", out JsonElement req) && req.GetBoolean(),

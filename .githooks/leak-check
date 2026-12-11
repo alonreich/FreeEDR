@@ -1,0 +1,15 @@
+#!/bin/sh
+root=$(git rev-parse --show-toplevel) || exit 1
+common=$(cd "$(git rev-parse --git-common-dir)" && pwd -W)
+exe=
+for dir in "$root/Compiled" "$root/../Sanitization/Compiled" "$common/../../Sanitization/Compiled" "${common%%/*}"/*/Sanitization/Compiled; do
+  if [ -f "$dir/ai-sanitize.exe" ]; then exe=$dir/ai-sanitize.exe; break; fi
+done
+if [ -z "$exe" ]; then
+  echo "BLOCKED: the leak check is not built. Run dev_build.cmd once in the Sanitization project, then try again." >&2
+  exit 1
+fi
+out=$("$exe" check "$root" "$@" 2>&1) && exit 0
+printf '%s\n' "$out" >&2
+echo "BLOCKED by the leak check: nothing was sent. Fix or allow every LEAK line above, then try again." >&2
+exit 1

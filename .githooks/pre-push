@@ -3,13 +3,16 @@
 root=$(git rev-parse --show-toplevel)
 zero=0000000000000000000000000000000000000000
 status=0
+shas=
 while read -r lref lsha rref rsha; do
   case "$lref $rref" in
     *refs/heads/archive/*|*refs/tags/*archive*) echo "Push blocked: archive branches hold old history and must never be pushed ($lref)." >&2; exit 1 ;;
   esac
   [ "$lsha" = "$zero" ] && continue
+  shas="$shas $lsha"
   if [ "$rsha" = "$zero" ]; then range="$lsha --not --remotes"; else range="$rsha..$lsha"; fi
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$root/developer_tools/Privacy-Scan.ps1" -Commits "$range" || status=1
 done
 [ $status -eq 0 ] || echo "Push blocked by the privacy guard: the commits above add personal or real-PC data. Rewrite them before pushing." >&2
-exit $status
+[ $status -eq 0 ] || exit 1
+[ -z "$shas" ] || exec "$root/.githooks/leak-check" --push $shas
