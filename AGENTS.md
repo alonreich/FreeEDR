@@ -1,21 +1,37 @@
-# Instructions for AI agents working on FreeEDR
+# FreeEDR: rules for AI agents
 
-**Start every session with [`project_structure.txt`](project_structure.txt).** It maps the repository and routes you to
-only the docs your task needs. The full workflow is in [docs/agents/AGENT_WORKFLOW.md](docs/agents/AGENT_WORKFLOW.md).
+## This project
 
-Mandatory after **every** code change:
-1. Run `dev_build.cmd` (through `cmd.exe`, full path). Every gate must pass.
-2. Run, **unelevated**: `powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1`
-3. Look into every FAIL and WARN in `tests\results\last-run.txt`. Report the `TEST RESULT` line and every SKIP.
-4. Add your entry to [`docs/CHANGELOG.md`](docs/CHANGELOG.md) under `## Unreleased`: a plain-English line under
-   "What's new for you" (what users notice and why it matters, no jargon) and a line under "Technical". Every agent that
-   changes code does this; the build fails when code changed since the last release and "Unreleased" is empty.
+- **Entry doc:** `project_structure.txt`; its routing table (section 4) names the docs for your task. Full loop: `docs/agents/AGENT_WORKFLOW.md`.
+- **Changelog, user line:** top of `docs/CHANGELOG.md`, `## Unreleased`, `### What's new for you`.
+- **Changelog, technical line:** same section, `### Technical`.
+- **Build and test:** `.\dev_build.cmd` (every gate must pass), then **unelevated** `powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1`; look into every FAIL and WARN in `tests\results\last-run.txt` and report every SKIP.
+- **No real-PC data in git, ever:** no logs, event or scan dumps, app lists, versions, settings, network details, host or account names, and nothing that describes a real machine. Tests use made-up data; IPs only from 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24. `developer_tools\Privacy-Scan.ps1` and the hooks in `.githooks` enforce it.
+- Never run `compiled\FreeEDR-Setup.exe` or `FreeEDR-Installer.exe` on the owner's PC without explicit approval.
+- Private files belong in `..\Projects_Sensitive_Data\FreeEDR\`, never in this repository. Never copy anything from there into it. Signing keys stay in the Windows certificate store.
 
-**No real-PC data in git, ever.** Never copy anything from the owner's PC into a tracked file: no logs, event or
-scan dumps, test fixtures, app lists, versions, settings, network details, IPs, host names / FQDNs, account / PC
-names, or notes in docs or the changelog about what was seen on that machine. Tests use made-up data only; IPs come
-from 192.0.2.0/24, 198.51.100.0/24 or 203.0.113.0/24. Write findings generically, with no machine details.
-Enforced by `developer_tools\Privacy-Scan.ps1` in the build (gate `[Privacy]`) and the git hooks in `.githooks`
-(pre-commit, pre-push). Never bypass them (`--no-verify`); fix the finding instead.
+<!-- shared:start (same text in every repository; edit it only in Sanitization/docs/agents/AGENTS.shared.md) -->
+## The order of work (every task, every project)
 
-Never run `compiled\FreeEDR-Setup.exe` or `FreeEDR-Installer.exe` (install / uninstall) on the owner's PC without explicit approval.
+1. **Look.** `git status -sb`. Files that were already changed belong to someone else: do not edit, revert or commit them unless the task needs it.
+2. **Read little.** Open the entry doc named under "This project", then only the docs it points to for your task. Search big files instead of reading them whole. Do not re-read what you already have.
+3. **Change the code.** Put no comments in it: what must be remembered goes into the docs.
+4. **Docs and changelog, in the same change.** Correct every doc your change made wrong. Add to the top of the pending changelog section:
+   - one plain-English line for users, if they will notice the change: what is better for them, no file names, no jargon. Users read it as "what is new" on the release page and in the in-app update.
+   - one technical line for developers.
+5. **Remove comments.** Run `.\developer_tools\Find_and_Remove_Comments.cmd` and read the list, then answer it: `"y" | .\developer_tools\Find_and_Remove_Comments.cmd`. It has no switches and looks only at uncommitted files. Line numbers have moved now: if (and only if) you edit a listed file again, read it again first.
+6. **Build and test** with the command under "This project". If you must fix code, repeat 5 and 6.
+7. **Check for leaks.** Run `.\developer_tools\Sanitize_Check.cmd` (about a second; it covers changed, staged and untracked files, unpushed commits and the commit identity). Judge every `LEAK` line:
+   - real (a name, e-mail, PC, path, key or address of a real person or machine): replace it with an invented value. If it is already in a commit, stop and ask the user: that needs a history rewrite.
+   - false alarm (a link, id, version, test value or update address the code needs): leave the code alone and add a line to `build/sanitize-allowlist.txt`.
+   - not sure: ask the user.
+8. **Commit and push, without asking,** once 4 to 7 are done and clean. One commit per finished change, only your own files (`git add -- <paths>`). `git fetch`, then push to `main`. Open a pull request only if `main` is protected. If the remote has commits you do not have, rebase only when your working tree is clean and there is no conflict; otherwise stop and report.
+
+A change that touches only docs skips 5 and 6.
+
+**Only when the user asks for it by name:** `.\build.cmd` (public release; use `.\dev_build.cmd` for a local build), deleting files, `git reset`, `restore`, `checkout --`, `clean`, `branch -D`, `push --force`, rewriting history, `ai-sanitize fix --all`.
+
+**Never:** `--no-verify` or any other way around a hook or gate; a secret or real personal data in a file, test, doc, commit message or output; anything that costs money.
+
+**End of task:** say what is done, what is pending and what you need from the user. Report a failed or skipped test as it is.
+<!-- shared:end -->
