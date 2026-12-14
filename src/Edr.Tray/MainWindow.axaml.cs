@@ -78,7 +78,7 @@ public partial class MainWindow : Window
         return new ListPage(_c, t.Name, t.What,
         [
             new("Open", () => OpenFirst(Rows(sec, 0)), $"Nothing open. {t.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("Dismissed", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
+            new("Ignored for now", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows(sec, 2), "Nothing trusted."),
             new("Blocked", () => Rows(sec, 1), "Nothing blocked."),
         ]);
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         _lists["intrusion"] = new ListPage(c, intrusion.Name, intrusion.What,
         [
             new("Open", () => OpenFirst(Rows("wail2ban", 0)), $"Nothing open. {intrusion.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("Dismissed", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
+            new("Ignored for now", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows("wail2ban", 2).Concat(VpnRows()), "Nothing trusted."),
             new("Blocked", () => Rows("wail2ban", 1), "Nothing blocked."),
         ], Directions, viewOf: DirectionOf);
@@ -165,13 +165,13 @@ public partial class MainWindow : Window
             new("App updates", () => Rows("apps", 0), "All apps are up to date (checked with winget). Use \"Check apps\" to look again.", Counted: true,
                 EmptyNow: () => AppsEmptyText(c.Winget)),
             new("Updated", () => Rows("cve", 1).Concat(Rows("apps", 1)), "Nothing updated yet."),
-            new("Dismissed", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing dismissed."),
+            new("Ignored for now", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing ignored."),
             new("Tools", () => [], "", () => ToolPanel.Build(c)),
         ]);
         _activity = new ListPage(c, "All", "Every alert in one place.",
         [
             new("Open", () => OpenFirst(Merge(0, "malware", "edr", "sigma", "wail2ban")), "Nothing open. FreeEDR keeps watching.", CountIf: r => r.NeedsYou),
-            new("Dismissed", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
+            new("Ignored for now", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Merge(2, "malware", "edr", "sigma", "wail2ban").Concat(VpnRows()), "Nothing trusted."),
             new("Blocked", () => Merge(1, "malware", "edr", "sigma", "wail2ban"), "Nothing blocked."),
             new("Messages", () => c.State.Model?.Messages ?? [], "No messages."),
@@ -735,7 +735,7 @@ public static class ModuleStatus
         }
         var s = m.Sec[t.Sections[0]];
         if (s.Attention > 0) return (AttentionColor(s), $"On - {s.Attention} need{(s.Attention == 1 ? "s" : "")} you");
-        if (s.Count > 0) return (Palette.Ok, $"On - {s.Count} to look at later");
+        if (s.Count > 0) return (Palette.Ok, $"On - nothing needs you ({s.Count} for your information)");
         return (Palette.Ok, "On - all clear");
     }
 }

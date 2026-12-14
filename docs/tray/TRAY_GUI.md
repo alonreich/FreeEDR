@@ -141,11 +141,11 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   at most three buttons (`ActionBuilder.MainChoices`: Yes / No or Ignore / Trust or Ignore / Close port, plus
   *Help me decide* = Ask AI); the rest is under *More options* and in the right-click menu.
 * **One vocabulary (UI/UX round 8, two-list words since UI audit 11):** good = *Trusted*, bad = *Blocked*, one-off hide =
-  *Dismiss*. *Dismiss* / *Show again* (`MarkReviewed` / `MarkUnreviewed`: hide one alert, it comes back; also CVE and app
+  *Ignore for now*. *Ignore for now* / *Show again* (`MarkReviewed` / `MarkUnreviewed`: hide one alert, it comes back; also CVE and app
   updates), *Trust* / *Untrust* (every exclusion: `Allow*`, `TrustApp`, `TrustFolder`, `MoveToAllowed`, `RemoveAllow`;
   Defender exclusions say *Trust in Defender*), *Block* / *Unblock* (also Sigma), *Block IP* / *Unblock*. Tabs: *Open* /
-  *Dismissed* / *Trusted* / *Blocked*; Updates: *Security fixes* / *App updates* / *Updated* / *Dismissed* / *Tools*; All
-  adds *Messages*; Trusted: *Apps* / *Your trusts* (also Wail2Ban IPs) / *Blocked* / *Dismissed*. `Catalog.Sections`
+  *Ignored for now* / *Trusted* / *Blocked*; Updates: *Security fixes* / *App updates* / *Updated* / *Ignored for now* / *Tools*; All
+  adds *Messages*; Trusted: *Apps* / *Your trusts* (also Wail2Ban IPs) / *Blocked* / *Ignored for now*. `Catalog.Sections`
   sub-names follow the tabs. The helper's confirmation (`RequestSummary`) says *Trust* / *Untrust* / *Block* / *Unblock*. Action labels are at most five words, no
   parentheses (*Full incident*, *About this app*); long setting explanations live in the ⓘ tip. Internal names
   (`reviewed.txt`, `MarkReviewed`, `exclusions.json`) are unchanged. Details facts with a technical word get an ⓘ (`Ui.InfoTip`,
@@ -170,7 +170,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   (`Button.tab`, `MainWindow.Pages`): Home, **All** (key `all`, the page `activity`), one page per
   `Catalog.Modules` entry (live = `edr`, malware, sigma, intrusion = `wail2ban`, updates = `cve` + `apps`), Trusted
   (`allowed`), Settings. Module pages and All share the tabs **Open** (rows not ignored, pinned / needs-you first) /
-  **Dismissed** (`Row.Muted`) / **Trusted** (list 2; Intrusion and All add VPN gateways, `MainWindow.VpnRows`, row
+  **Ignored for now** (`Row.Muted`) / **Trusted** (list 2; Intrusion and All add VPN gateways, `MainWindow.VpnRows`, row
   kind `vpn`) / **Blocked** (list 1); All adds *Messages* and part filters. Update rows (`app`, `hidden`, `cve`, `hist`) show a third line (`RowView._path`, tooltip = full
   text) from `Services\Locations` (off the UI thread, 60 s cache, ARP list re-read every 10 min): apps through
   `Uninstaller.FindArp` + `FolderOf` + `ItemLocation.MainProgram` (DisplayIcon exe, else the folder's exe named like the
@@ -303,6 +303,13 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   Desktop exposure offers *Limit to my network/VPN...* (`Controller.LimitRdp`, admin verb `limit-rdp`, keep list =
   confirmed sign-in networks + VPN gateways). Settings ▸ Troubleshoot ▸ *Export alerts for a SIEM...* writes JSON lines
   (`Attack.SiemLines`).
+* **UI audit 12 (2026-12-14).** *Dismiss* is now *Ignore for now* (tab *Ignored for now*). Home *Suggestions* rows: *Trust* /
+  *Ignore for now* / *Don't suggest again*. Risky trusts: `Insights.AcceptRisks` keeps `AllowRisk.Key` (list + entry
+  fields, without id/added/hits) per account; the Home banner lists only `Controller.UnacceptedRisky()` and offers *Keep
+  them*; trusts sent after *Trust it all* in `ConfirmBroad` or from *Trust this folder* are accepted automatically
+  (`_acceptBroad`). *Your week* uses `PeriodSummary.Compute(..., isOpen)` (`Controller.IsOpenEvent`: events in open,
+  not ignored rows) and shows *left for you, of N recorded*. Module status with no attention says *nothing needs you (N
+  for your information)*. Trusted apps mark a flipped, unapplied switch *Changed - press Apply changes*.
 
 ## 2. Code map
 | File | Role |
@@ -360,7 +367,7 @@ details" (closed). Home groups identical "Was this you?" questions into one line
 
 ## 4. Insights
 * Marking an alert reviewed counts it per group (`blade|title|process|parent`; Sigma: title + parent). From the third
-  time FreeEDR suggests allowing it (Home ▸ Suggestions and the details pane); *Keep showing it* dismisses the suggestion.
+  time FreeEDR suggests allowing it (Home ▸ Suggestions and the details pane); *Don't suggest again* dismisses the suggestion; *Ignore for now* (Home) marks the alert reviewed.
 * Weekly summary (`PeriodSummary`): alerts by severity, bans, failed sign-ins, scans, the three most frequent alerts.
 
 ## 5. Development modes

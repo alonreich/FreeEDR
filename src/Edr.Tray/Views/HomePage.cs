@@ -68,14 +68,16 @@ public sealed class HomePage : UserControl
 
     private Control? Risky()
     {
-        var risky = _c.AllowedRows().Where(r => r.Risk.Length > 0).ToList();
+        var risky = _c.UnacceptedRisky().ToList();
         if (risky.Count == 0) return null;
         var names = string.Join(", ", risky.Take(3).Select(r => ModelBuilder.Short(new RowItem(r).Title, 60)));
         var act = Ui.Row(6,
             Ui.Btn("Show", "small", () => _navigate("allowed", null)),
+            Ui.Btn(risky.Count == 1 ? "Keep it" : "Keep them", "small", () => { _c.AcceptRisky(risky); Refresh(); },
+                tip: "I made these on purpose. Stop warning on Home; they stay marked Risky under Trusted."),
             Ui.Btn(risky.Count == 1 ? "Untrust" : $"Untrust all {risky.Count}", "danger small", () => _c.Run(new TrayAction(ActionKind.RemoveRiskyAllows, ""), risky).Observe()));
         return Banner("", Palette.Danger, $"{Ui.Plural(risky.Count, "trust")} {(risky.Count == 1 ? "is" : "are")} too broad",
-            $"{names}{(risky.Count > 3 ? ", ..." : "")}. An attacker using it would be hidden too. Untrust, then choose \"Trust this chain\" next time.", act);
+            $"{names}{(risky.Count > 3 ? ", ..." : "")}. An attacker using it would be hidden too. Made on purpose? Keep them. Otherwise untrust, then choose \"Trust this chain\" next time.", act);
     }
 
     private Control? UrgentFixesBanner()
@@ -204,8 +206,8 @@ public sealed class HomePage : UserControl
             btns.Children.Add(Ui.Btn(w2b ? "No - block this IP" : "No, it wasn't me", "danger small", () => _c.Run(new TrayAction(ActionKind.Flag, ""), rows).Observe())
                 .Also(b => AutomationProperties.SetName(b, $"{(w2b ? "No, block this IP" : "No, it wasn't me")}: {item.Title}")));
         }
-        else btns.Children.Add(Ui.Btn("Dismiss", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), rows).Observe(), tip: "Hide it. It comes back if it happens again.")
-            .Also(b => AutomationProperties.SetName(b, $"Dismiss: {item.Title}")));
+        else btns.Children.Add(Ui.Btn("Ignore for now", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), rows).Observe(), tip: "Hide it. It comes back if it happens again.")
+            .Also(b => AutomationProperties.SetName(b, $"Ignore for now: {item.Title}")));
         if (!r.Pinned) btns.Children.Add(Ui.Btn("Help me decide", "small", () => _c.Run(new TrayAction(ActionKind.ExplainForDummies, ""), rows).Observe(), icon: "",
             tip: ExplainPrompt.ButtonTip(ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name)).Also(b => AutomationProperties.SetName(b, $"Help me decide: {item.Title}")));
         btns.Children.Add(Ui.Btn("Full incident", "small", () => _c.IncidentRequested?.Invoke(r), icon: "").Also(b => AutomationProperties.SetName(b, $"Full incident: {item.Title}")));
@@ -357,7 +359,7 @@ public sealed class HomePage : UserControl
         foreach (var f in folders)
         {
             var trust = Ui.Btn("Trust this folder", "primary small", () => _c.Run(new TrayAction(ActionKind.TrustFolder, "", Arg: f.Folder), [f.Rows[0]]).Observe());
-            var keep = Ui.Btn("Keep showing", "ghost small", () => { _c.Insights.Dismiss(CodeFolderKey(f.Folder)); Refresh(); });
+            var keep = Ui.Btn("Don't suggest again", "ghost small", () => { _c.Insights.Dismiss(CodeFolderKey(f.Folder)); Refresh(); });
             var line = new DockPanel();
             var btns = Ui.Row(6, trust, keep);
             DockPanel.SetDock(btns, Dock.Right);
@@ -368,9 +370,10 @@ public sealed class HomePage : UserControl
         foreach (var r in rows)
         {
             var allow = Ui.Btn("Trust", "primary small", () => _c.Run(new TrayAction(ActionKind.Allow, ""), [r]).Observe());
-            var keep = Ui.Btn("Keep showing", "ghost small", () => { _c.Insights.Dismiss(r.Ev!); Refresh(); });
+            var later = Ui.Btn("Ignore for now", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), [r]).Observe(), tip: "Hide it. It comes back if it happens again.");
+            var keep = Ui.Btn("Don't suggest again", "ghost small", () => { _c.Insights.Dismiss(r.Ev!); Refresh(); }, tip: "Stop suggesting to trust this. The alert itself still shows.");
             var line = new DockPanel();
-            var btns = Ui.Row(6, allow, keep);
+            var btns = Ui.Row(6, allow, later, keep);
             DockPanel.SetDock(btns, Dock.Right);
             line.Children.Add(btns);
             line.Children.Add(Ui.Stack(1, Ui.T(new RowItem(r).Title, "h3"), Ui.T(new RowItem(r).Subtitle, "muted")));
@@ -387,10 +390,10 @@ public sealed class HomePage : UserControl
     private Control Weekly()
     {
         var now = DateTime.Now;
-        var sum = PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now);
+        var sum = PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now, _c.IsOpenEvent());
         var stats = new UniformGrid { Columns = 4 };
         void Stat(string value, string label, IBrush color) => stats.Children.Add(Ui.Stack(1, Ui.T(value, "", 20, color, FontWeight.SemiBold), Ui.T(label, "muted")));
-        Stat(sum.Alerts.ToString(), "alerts", sum.Critical > 0 ? Palette.Danger : Palette.Text);
+        Stat(Math.Max(sum.Open, 0).ToString(), $"left for you, of {sum.Alerts} recorded", sum.OpenUrgent > 0 ? Palette.Danger : Palette.Text);
         Stat(sum.Bans.ToString(), "addresses banned", Palette.Text);
         Stat(sum.SignInFailures.ToString(), "wrong passwords", Palette.Text);
         Stat($"{sum.ScansOk}/{sum.ScansOk + sum.ScansFailed}", "checks OK", sum.ScansFailed > 0 ? Palette.Warn : Palette.Text);

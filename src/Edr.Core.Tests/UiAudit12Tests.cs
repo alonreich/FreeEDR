@@ -135,10 +135,10 @@ public class UiAudit12Tests
             Assert.Equal("Trusted", s.Subs[2]);
             Assert.StartsWith("Block", s.Block);
         }
-        foreach (var s in Catalog.Sections.Where(s => s.Key is "cve" or "apps")) Assert.Equal("Dismissed", s.Subs[2]);
+        foreach (var s in Catalog.Sections.Where(s => s.Key is "cve" or "apps")) Assert.Equal("Ignored for now", s.Subs[2]);
         var ui = string.Join("\n", new[] { @"src\Edr.Core\Actions.cs", @"src\Edr.Tray\MainWindow.axaml.cs", @"src\Edr.Tray\Views\AllowedPage.cs", @"src\Edr.Tray\Views\HomePage.cs",
             @"src\Edr.Tray\Views\DetailView.cs", @"src\Edr.Tray\Views\Ui.cs", @"src\Edr.Tray\Controller.cs", @"src\Edr.Tray\Services\Notifier.cs" }.Select(Src));
-        foreach (var bad in new[] { "\"Flagged\"", "\"Banned\"", "\"Ignored\"", "\"Ignore\"", "Unflag", "Unban", "Ban permanently", "ban this IP", "Flag as threat", "$\"Hide{sfx}\"", "\"Hidden\"" })
+        foreach (var bad in new[] { "\"Flagged\"", "\"Banned\"", "\"Dismiss\"", "\"Dismissed\"", "Keep showing", "Unflag", "Unban", "Ban permanently", "ban this IP", "Flag as threat", "$\"Hide{sfx}\"", "\"Hidden\"" })
             Assert.DoesNotContain(bad, ui);
     }
 
@@ -182,10 +182,14 @@ public class UiAudit12Tests
         var x = new EdrInputs();
         x.History.Add(R("{\"id\":\"1\",\"sec\":\"cve\",\"time\":\"2026-12-01 08:00:00\",\"cve\":\"CVE-2026-0001\",\"package\":\"pkg\",\"fixed\":\"2.0\"}"));
         x.History.Add(R("{\"id\":\"2\",\"sec\":\"cve\",\"time\":\"2026-12-02 08:00:00\",\"cve\":\"CVE-2026-0001\",\"package\":\"pkg\",\"fixed\":\"2.0\"}"));
+        x.History.Add(R("{\"id\":\"5\",\"sec\":\"cve\",\"time\":\"2026-12-01 08:00:00\",\"cve\":\"CVE-2026-0002\",\"package\":\"lib\",\"version\":\"1.0\",\"fixed\":\"3.0\"}"));
+        x.History.Add(R("{\"id\":\"6\",\"sec\":\"cve\",\"time\":\"2026-12-01 08:00:00\",\"cve\":\"CVE-2026-0003\",\"package\":\"lib\",\"version\":\"1.0\",\"fixed\":\"3.0\"}"));
         x.History.Add(R("{\"id\":\"3\",\"sec\":\"apps\",\"time\":\"2026-12-02 08:00:00\",\"name\":\"\",\"appId\":\"Vendor.Tool\",\"latest\":\"5.0\"}"));
         x.History.Add(R("{\"id\":\"4\",\"sec\":\"apps\",\"time\":\"2026-12-03 08:00:00\",\"name\":\"Tool\",\"appId\":\"Vendor.Tool\",\"latest\":\"5.0\"}"));
         var m = new ModelBuilder(x, NoSigners.Instance).Build();
-        Assert.Equal("2", Assert.Single(m.Sec["cve"].Rows[1]).Key);
+        Assert.Equal(2, m.Sec["cve"].Rows[1].Count);
+        Assert.Contains(m.Sec["cve"].Rows[1], r => r.Key == "2");
+        Assert.Contains(m.Sec["cve"].Rows[1], r => r.Cols.Contains("2 security problems (CVE-2026-0002, CVE-2026-0003)"));
         var app = Assert.Single(m.Sec["apps"].Rows[1]);
         Assert.Equal("4", app.Key);
         Assert.Equal("Vendor.Tool", ModelBuilder.AppName(R("{\"appId\":\"Vendor.Tool\"}")));

@@ -55,7 +55,7 @@ antivirus. The one part that acts is **Wail2Ban**: it blocks computers that keep
 ## 2. The dashboard
 One tab per part across the top: **Home · All · Running programs · Malware · Windows log check · Network & sign-ins ·
 Updates · Trusted · Settings**. A red badge counts what **needs you** in that part; *Updates* counts waiting
-updates (grey). Every part has the same four lists: **Open** (what is new, what needs you first), **Dismissed** (alerts
+updates (grey). Every part has the same four lists: **Open** (what is new, what needs you first), **Ignored for now** (alerts
 you dismissed; one comes back to Open if it happens again), **Trusted** (what you trusted; select one and press *Untrust*)
 and **Blocked**. Good things are always *Trusted*, bad things are always *Blocked*. **All** shows the same lists for every part together, plus
 **Messages** (FreeEDR's own: scans, health, audit trail).
@@ -64,7 +64,7 @@ and **Blocked**. Good things are always *Trusted*, bad things are always *Blocke
 
 | Word | What it does | Undo |
 |---|---|---|
-| **Dismiss** | Hides this one alert (or update). It comes back if it happens again. | *Show again* |
+| **Ignore for now** | Hides this one alert (or update). It comes back if it happens again. | *Show again* |
 | **Trust** | Never alert on this again (a program, an app, a folder, a signer, an IP, a network, a domain, or a rule for a program). Listed under *Trusted*. | *Untrust* |
 | **Block** | Keeps it on record as a real threat (nothing is stopped). | *Unblock* |
 | **Block IP** | Blocks an address in Windows Firewall. | *Unblock* |
@@ -96,7 +96,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
     vulnerability scan).
   * **Needs you now**: at most 5 cards, each in plain words with *why it is here*. *Was this you?* questions (sign-ins from
     the internet, cleared logs, new users/admins, Defender tampering) offer *Yes, it was me* / *No, it wasn't me* (internet
-    sign-in: *No - block this IP*); other cards offer *Dismiss* (with *Undo*) and **Help me decide** (asks your AI chat, see
+    sign-in: *No - block this IP*); other cards offer *Ignore for now* (with *Undo*) and **Help me decide** (asks your AI chat, see
     §4). Every card has **Full incident** (the incident window). At most three buttons per card.
   * The learning-week banner and suggestions when there are any.
   * A folded **More**: one card per part with its state (*On - all clear*, *On - 2 need
@@ -135,7 +135,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   in 24 hours and then signed in, and many addresses guessing one account (10 from 5 addresses in an hour, or 20 from
   10 in a day), are *Act now*. Details (Wail2Ban, open doors and the network check): *Sign-ins, network & open doors* (wrong passwords
   per address, successful sign-ins from the internet, warnings like "Remote Desktop is open to other networks (port
-  3389)" - *Dismiss* hides it until the setup changes; for Remote Desktop, **Limit to my network/VPN** keeps it working
+  3389)" - *Ignore for now* hides it until the setup changes; for Remote Desktop, **Limit to my network/VPN** keeps it working
   from your own network, your VPN gateways and the networks you said were you, and blocks the rest of the internet (undo
   in Settings ▸ *Closed ports*); *Close port ...* first explains in plain words what would stop
   working (for example reaching this PC with Remote Desktop, or other devices opening its shared folders) and, after you
@@ -157,7 +157,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   fingerprint GitHub publishes, and the old version is kept if the new one does not start. Hayabusa, YARA and OSV-Scanner
   do not sign their releases, so FreeEDR does not install them from GitHub: checked versions come with FreeEDR updates).
 * **Trusted**: *Apps* (§3), *Your trusts* (everything you trusted, also IPs, grouped by app or program, each with
-  *Last used ...*), *Blocked*, *Dismissed* (updates). *Untrust* makes FreeEDR report it again. When some of your trusts
+  *Last used ...*), *Blocked*, *Ignored for now* (updates). *Untrust* makes FreeEDR report it again. When some of your trusts
   hid nothing for 30 days, a button at the top untrusts them in one go (fewer trusts = fewer blind spots).
 * **Settings** (§6).
 
@@ -195,10 +195,16 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
   app updates (the package version is a wildcard).
 * **Risky trusts**: a trust that hides every alert of a Windows tool (rundll32, PowerShell, cmd, ...) or of an unsigned
   program in your own folders, a log rule for every program, or a log rule for PowerShell whatever starts it, is marked
-  **Risky** with the reason. Home shows them with *Show* and *Untrust all*.
-* Every trust, block and *Dismiss* shows **Undo** in the message at the bottom for a few seconds.
+  **Risky** with the reason. Home shows them with *Show*, *Keep them* (you made them on purpose: Home stops warning,
+  they stay marked Risky under Trusted) and *Untrust all*. A trust you chose after the risk warning, or from *Trust this
+  folder*, is kept without asking again.
+* **Suggestions** on Home: *Trust* (stop this alert for good), *Ignore for now* (hide it until it happens again) or
+  *Don't suggest again* (keep the alert, stop the suggestion). *Your week* shows how many alerts are still left for you
+  out of all recorded. A part with nothing that needs you says *nothing needs you (N for your information)*. A
+  trusted-app switch you flipped but did not apply is marked *Changed - press Apply changes*.
+* Every trust, block and *Ignore for now* shows **Undo** in the message at the bottom for a few seconds.
 * **Trust app: …**: shown when a trusted-app profile that is off covers the alert.
-* **Dismiss / Show again**: hides or shows an alert without trusting anything. *Dismiss* and *Yes, it was me* show
+* **Ignore for now / Show again**: hides or shows an alert without trusting anything. *Ignore for now* and *Yes, it was me* show
   an **Undo** button in the message at the bottom for 10 seconds; the message stays while the mouse is on it or keyboard
   focus is in it.
 * **Update now** (CVE: `pip install --upgrade <package>>=<fixed>` with the Python that has the package, a Store Python
@@ -212,8 +218,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
 * Technical words in the details pane (PID, hash, IP address, CVE, path, winget...) have a small ⓘ: point at it or click
   it for a one-line explanation.
 * Every alert has at most **three main buttons**: *Was this you?* questions: *Yes, it was me* / *No, it wasn't me* /
-  *Help me decide*; open ports: *Dismiss* / *Close port ...* / *Help me decide* (Remote Desktop: *Limit to my network/VPN*
-  first); other alerts: *Dismiss* /
+  *Help me decide*; open ports: *Ignore for now* / *Close port ...* / *Help me decide* (Remote Desktop: *Limit to my network/VPN*
+  first); other alerts: *Ignore for now* /
   *Trust ...* / *Help me decide*. Every other choice is under **More options** and in the right-click menu.
 * Every app update and security fix shows **where it is** on a third line: the app's full program path (for a security
   fix, the Python program it belongs to) and, while it runs, its process IDs (PID). The details pane lists the program,

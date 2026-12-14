@@ -154,7 +154,7 @@ public partial class App : Application
         if (Ps.ToDate(_c.State.Config.InstalledAt) is { } inst && now - inst >= TimeSpan.FromDays(7) && !_c.Prefs.LearningSummaryShown)
         {
             _c.Prefs.LearningSummaryShown = true;
-            var s = PeriodSummary.Compute(_c.State.Inputs.Events, inst, now);
+            var s = PeriodSummary.Compute(_c.State.Inputs.Events, inst, now, _c.IsOpenEvent());
             _c.Notifier.Show("Learning week finished", $"{s.OneLine} Check the suggestions on Home.", "page|home", [("Open FreeEDR", "page|home")]);
             _c.Prefs.LastWeeklySummary = now.ToString("s");
             return;
@@ -163,7 +163,7 @@ public partial class App : Application
         if (last is null) { _c.Prefs.LastWeeklySummary = now.ToString("s"); return; }
         if (now - last.Value < TimeSpan.FromDays(7)) return;
         _c.Prefs.LastWeeklySummary = now.ToString("s");
-        var sum = PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now);
+        var sum = PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now, _c.IsOpenEvent());
         _c.Notifier.Show("Your FreeEDR week", sum.OneLine, "page|home", [("See the summary", "page|home")]);
     }
 

@@ -745,11 +745,20 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
         app.S("name").Length > 0 ? app.S("name") : app.S("appId").Length > 0 ? app.S("appId") : app.S("process").Length > 0 ? Ps.Leaf(app.S("process")) : app.S("key");
 
     public static string HistoryKey(Rec h) => Ps.Eq(h.S("sec"), "cve")
-        ? $"cve|{h.S("cve")}|{h.S("package")}|{h.S("fixed")}"
+        ? $"cve|{h.S("package")}|{h.S("version")}|{h.S("fixed")}"
         : $"{h.S("sec")}|{(h.S("appId").Length > 0 ? h.S("appId") : AppName(h))}|{h.S("latest")}";
 
     public static IEnumerable<Rec> DistinctHistory(IEnumerable<Rec> history) =>
-        history.GroupBy(HistoryKey, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(h => h.S("time"), Ps.Order).First());
+        history.GroupBy(HistoryKey, StringComparer.OrdinalIgnoreCase).Select(g =>
+        {
+            var newest = g.OrderByDescending(h => h.S("time"), Ps.Order).First();
+            if (!Ps.Eq(newest.S("sec"), "cve")) return newest;
+            var ids = g.Select(h => h.S("cve")).Where(c => c.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+            if (ids.Count < 2) return newest;
+            var o = (System.Text.Json.Nodes.JsonObject)newest.Obj.DeepClone();
+            o["cve"] = $"{ids.Count} security problems ({string.Join(", ", ids.Take(3))}{(ids.Count > 3 ? ", ..." : "")})";
+            return new Rec(o);
+        });
 
     public static string PipRoot(string path)
     {

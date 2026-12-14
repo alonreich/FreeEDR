@@ -50,6 +50,9 @@ public static class Verdicts
         return Path.IsPathRooted(process) && signerOf(process) is { } signer && signer.Contains("Microsoft", StringComparison.OrdinalIgnoreCase);
     }
 
+    public static bool IsStartupFolderSettings(Rec e) =>
+        Ps.Match(e.S("title") + " " + e.S("rule"), @"Startup folder") && Ps.Match(e.S("detail"), @"\\Start Menu\\Programs\\Startup\\desktop\.ini\s*$");
+
     public static bool IsLolbin(string path) => Lolbins.Contains(Ps.Leaf(path));
 
     public static bool IsUserWritable(string path)
@@ -90,6 +93,8 @@ public static class Verdicts
         var par = sigma ? SigmaProcess.Of(e).Parent : e.S("parent");
         if (IsTestRunStartupEntry(e, proc, signerOf))
             return (Info, "A test run (testhost.exe) wrote a start-up entry pointing into a temporary test folder: normal while tests run.");
+        if (IsStartupFolderSettings(e))
+            return (Info, "Windows saved desktop.ini (how the folder looks) in a Startup folder. It cannot start anything.");
         if (TrustedMaker(proc, par, e.Strings("ancestors"), signerOf) is { } maker)
             return (ProbablyFine, $"Done by software with a valid digital signature ({maker}).");
         if (count >= (rank >= 3 ? 20 : 5)) return (ProbablyFine, $"Seen {count} times, always the same way: most likely normal for this PC.");

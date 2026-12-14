@@ -60,7 +60,7 @@ public sealed class DetailView : Border
         {
             if (danger.Label.Length > 0) pills.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
             else if (sev.Length > 0 && !r.Muted && r.Kind is not ("event" or "fail")) pills.Children.Add(Ui.Pill(sev, Palette.ForSeverity(sev)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
-            if (r.Muted && r.Kind is "event" or "fail") pills.Children.Add(Ui.Pill("Dismissed", Palette.Muted).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
+            if (r.Muted && r.Kind is "event" or "fail") pills.Children.Add(Ui.Pill("Ignored", Palette.Muted).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
         }
         var title = rows.Count > 1 ? $"{rows.Count} items selected" : r.PlainTitle.Length > 0 ? r.PlainTitle : item.Title;
         if (plain is not null) root.Children.Add(plain);
@@ -85,7 +85,7 @@ public sealed class DetailView : Border
         if (rows.Count == 1 && e is not null && r.Kind == "event" && _c.Insights.ShouldSuggest(e))
         {
             var allow = Ui.Btn("Trust", "primary small", () => _c.Run(new TrayAction(ActionKind.Allow, "Trust"), _rows).Observe());
-            var dismiss = Ui.Btn("Keep showing", "ghost small", () => { _c.Insights.Dismiss(e); Show(_rows); });
+            var dismiss = Ui.Btn("Don't suggest again", "ghost small", () => { _c.Insights.Dismiss(e); Show(_rows); });
             root.Children.Add(new Border
             {
                 Classes = { "banner" }, Background = Palette.Tint(Palette.Accent, 0x22), BorderBrush = Palette.Tint(Palette.Accent, 0x70),
@@ -146,7 +146,7 @@ public sealed class DetailView : Border
     {
         if (r.Kind is not ("event" or "fail" or "defender")) return null;
         var danger = Verdicts.Danger(r);
-        var (glyph, label, color) = r.Muted ? ("\u2714", "Dismissed", (IBrush)Palette.Muted)
+        var (glyph, label, color) = r.Muted ? ("\u2714", "Ignored", (IBrush)Palette.Muted)
             : danger.Level == Verdicts.Act ? ("\u26D4", danger.Label, Palette.Danger)
             : danger.Level == Verdicts.Check ? ("\u26A0", danger.Label, Palette.Warn)
             : ("\u2139", danger.Label.Length > 0 ? danger.Label : "FYI", Palette.Info);

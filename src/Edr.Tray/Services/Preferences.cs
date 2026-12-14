@@ -148,6 +148,17 @@ public sealed class Insights
 
     public bool IsDismissed(string key) => Dismissed.Truthy(key);
 
+    private JsonObject AcceptedRisks => _o["acceptedRisks"] as JsonObject ?? (JsonObject)(_o["acceptedRisks"] = new JsonObject());
+
+    public bool IsRiskAccepted(string key) => AcceptedRisks.Truthy(key);
+
+    public void AcceptRisks(IEnumerable<string> keys)
+    {
+        var any = false;
+        foreach (var k in keys) { AcceptedRisks[k] = true; any = true; }
+        if (any) Save();
+    }
+
     public void Dismiss(string key)
     {
         Dismissed[key] = true;

@@ -77,6 +77,9 @@ public sealed class Controller
                           .Where(o => o is not null).Select(o => o!).ToList();
         var banned = list.Where(o => o.Str("action") == "block" && o.Str("blade") == "wail2ban").Select(o => o.Str("ip")).ToList();
         var r = await Commands.Ops(list);
+        if (r == CommandResult.Done && _acceptBroad)
+            Insights.AcceptRisks(list.Where(o => o.Str("action") == "exclude").Select(o => AllowRisk.Key(o.Str("blade"), o)));
+        _acceptBroad = false;
         if (r == CommandResult.Done && undoable)
             Say(doneText ?? $"{yes}: done.", false, "Undo", () => UndoLast(beforeX, beforeB, removed, banned).Observe());
         else Say(Commands.Explain(r), r != CommandResult.Done);
@@ -133,6 +136,25 @@ public sealed class Controller
     }
 
     private bool _exactInstead;
+    private bool _acceptBroad;
+
+    public Func<Rec, bool> IsOpenEvent()
+    {
+        var open = new HashSet<Rec>(ReferenceEqualityComparer.Instance);
+        if (State.Model is { } m)
+            foreach (var k in new[] { "malware", "edr", "sigma", "wail2ban" })
+                if (m.Sec.TryGetValue(k, out var s))
+                    foreach (var r in s.Rows[0].Where(r => !r.Muted))
+                    {
+                        if (r.Ev is not null) open.Add(r.Ev);
+                        foreach (var g in r.Group) open.Add(g);
+                    }
+        return open.Contains;
+    }
+
+    public IEnumerable<Row> UnacceptedRisky() => AllowedRows().Where(r => r.Risk.Length > 0 && r.Entry is not null && !Insights.IsRiskAccepted(AllowRisk.Key(r.ExclList, r.Entry.Obj)));
+
+    public void AcceptRisky(IEnumerable<Row> rows) => Insights.AcceptRisks(rows.Where(r => r.Entry is not null).Select(r => AllowRisk.Key(r.ExclList, r.Entry!.Obj)));
 
     public event Action? DoorsChanged;
 
@@ -175,7 +197,7 @@ public sealed class Controller
     {
         var keep = RdpKeep();
         if (!await Dialogs.Confirm("Limit Remote Desktop to your own network?", RdpScope.WarningText(keep), "Limit it", "Keep it as it is",
-                note: "Not sure? Keep it and press Dismiss. Nothing changes until you confirm.")) return;
+                note: "Not sure? Keep it and press Ignore for now. Nothing changes until you confirm.")) return;
         var r = await Commands.Admin(new() { ["action"] = "limit-rdp", ["keep"] = new System.Text.Json.Nodes.JsonArray(keep.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray()) });
         if (r == CommandResult.Done)
         {
@@ -271,11 +293,13 @@ public sealed class Controller
         var same = rows.Where(x => x.Kind == rows[0].Kind).ToList();
         var sec = rows.Count > 0 ? rows[0].Sec : "";
         var names = Dialogs.Names(same.Select(NameOf));
+        _acceptBroad = false;
         if (rows.Count > 0 && ActionBuilder.IsBroad(a, rows[0].Ev))
         {
             _exactInstead = false;
             if (!await ConfirmBroad(a, rows[0].Ev)) return;
             if (_exactInstead) a = new TrayAction(ActionKind.Allow, "Trust this chain");
+            else _acceptBroad = true;
         }
         switch (a.Kind)
         {
@@ -285,7 +309,7 @@ public sealed class Controller
                 var evs = EventsOf(same);
                 foreach (var e in evs) Insights.CountReview(e);
                 State.SetReviewed(evs, true);
-                Say(a.Kind == ActionKind.ItWasMe ? "Thanks - marked as yours." : "Dismissed. It comes back if it happens again.", false, "Undo", () =>
+                Say(a.Kind == ActionKind.ItWasMe ? "Thanks - marked as yours." : "Ignored for now. It comes back if it happens again.", false, "Undo", () =>
                 {
                     foreach (var e in evs) Insights.UncountReview(e);
                     State.SetReviewed(evs, false);
@@ -420,8 +444,9 @@ public sealed class Controller
             {
                 var dir = a.Arg ?? "";
                 if (dir.Length == 0) break;
+                _acceptBroad = true;
                 await Send(ActionBuilder.TrustFolderOps(dir), "Trust folder",
-                    $"Trust everything in:\n{dir}\n\nOnly for your own projects (code you build and test). Malware checks and Defender still run.", "Trust");
+                    $"Trust everything in:\n{dir}\n\nOnly for your own projects (code you build and test). Any program in this folder is trusted, also one an attacker drops there; FreeEDR will not warn about this trust again. Malware checks and Defender still run.", "Trust");
                 break;
             }
         }
@@ -554,14 +579,14 @@ public sealed class Controller
                 _ => "It is no longer reported.",
             },
             "sigma" => variant == "parent" ? $"Trust everything started by:\n{names}\n\nFor every Windows log rule." : $"Trust:\n{names}\n\nThis rule no longer reports it.",
-            "cve" => $"Dismiss:\n{names}\n\nNo longer listed as needing an update.",
+            "cve" => $"Ignore for now:\n{names}\n\nNo longer listed as needing an update.",
             "wail2ban" => $"Trust:\n{names}\n\nNever banned; any ban is lifted.",
             _ => $"Trust:\n{names}",
         };
         var blade = rows[0].Ev?.S("blade") ?? "";
         if (Ps.Eq(blade, "network")) q = $"Trust:\n{names}\n\nConnections to it (and its sub-domains) are no longer reported.";
         if (Ps.Eq(blade, "clipboard")) q = $"Trust:\n{names}\n\nThis kind of copied text from this program is no longer reported.";
-        var yes = sec == "cve" ? "Dismiss" : "Trust";
+        var yes = sec == "cve" ? "Ignore for now" : "Trust";
         if (await Send(ops, yes, q, yes)) foreach (var h in hist) State.RemoveHistory(h.S("id"));
     }
 

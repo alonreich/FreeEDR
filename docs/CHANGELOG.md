@@ -13,6 +13,12 @@ tag and "Unreleased" is empty):
 ## Unreleased
 
 ### What's new for you
+- "Dismiss" is now "Ignore for now" (it comes back only if it happens again); suggestions add "Ignore for now", and "Keep showing" is now "Don't suggest again".
+- The red "trusts are too broad" warning has "Keep them" for trusts you made on purpose, and trusting your code folder no longer triggers it.
+- Update history shows one row per package update with how many security problems it fixed.
+- "Windows logs were erased" now says which account and process cleared which log.
+- Copying a long text (for example an AI prompt) no longer looks like a dangerous command.
+- "Your week" says how many alerts are still left for you, and parts with nothing to do say "nothing needs you".
 - Far fewer alerts: the same alert repeating all day is recorded once an hour with a count, and the Windows log check reports the same activity only once a week.
 - Developer PCs are calmer: a new trusted app covers Microsoft's .NET SDK and MSBuild, Claude Code's newer launcher is recognised, and Home offers to trust your code folder (the folder above your projects) in one click.
 - One "Yes, it was me" now covers sign-ins from the same network for 30 days; sign-ins through your VPN and lockouts from wrong passwords typed at this PC no longer ask you.
@@ -271,6 +277,7 @@ tag and "Unreleased" is empty):
 - The scan log no longer says the Windows log rules were updated when the download failed; it says the rules were kept and how old they are, and only warns once they are more than 30 days old.
 
 ### Technical
+- UI audit 12: "Ignore for now" labels (Catalog, ActionBuilder, tray); `AllowRisk.Key` + `Insights.AcceptRisks` / `Controller.UnacceptedRisky` (Home *Keep them*, auto-accept after *Trust it all* / *Trust this folder*); `ModelBuilder.HistoryKey` per package + version, merged CVE list; `Story` log-cleared actor; `ClipboardRules.IsProse` line-by-line check; `Verdicts.IsStartupFolderSettings`; `PeriodSummary` `Open` / `OpenUrgent` via `Controller.IsOpenEvent`; AllowedPage pending-switch pill; tests in `UiAudit13Tests`.
 - UI audit 11 (proposals 19-30): `Profiles` `dotnet-sdk` + Claude launcher v2; `ActionBuilder.CodeFolders` / `IsProjectFolder` and Home *Your code folder*; `NoiseBudget` (engine `EngineContext.Event` folds repeats into `repeats`, Scanner `sigmaActivity` weekly dedupe); `SignInRules.IsLocalCaller` / `NetworkOf`, `ModelBuilder.ConfirmedNetwork`, VPN-gateway sign-ins Low; Trusted/Blocked/Dismiss labels in `Catalog`, `ActionBuilder`, `RequestSummary` and the tray; `Story` actor → action → target in rows and `DetailView`; `Plain.SigmaFallback`; `AllowHits` (engine state + `status.allowHits`, Trusted *Last used* and cleanup); `ModelBuilder.DistinctHistory` / `AppName`; `RdpScope` + `Firewall.LimitRdp` + admin verb `limit-rdp`; `Attack` (ATT&CK map, SIEM JSON lines export); `RequestSummary` lists non-built-in batch ops first; tests in `UiAudit12Tests`.
 - UI audit 10: `Verdicts.UrgentFixes` / `Verdicts.Worst` (Edr.Core\Plain.cs) feed `ModelBuilder.GetOverall`, `HomePage` (Light, UrgentFixesBanner, CardsToShow) and `ModuleStatus.AttentionColor`; `IncidentWindow.Choices` docked; `MainWindow.PartSwitch` replaces `EnforceSwitch` and the Wail2Ban in-app confirm; `ActionKind.SkipAutoUpdate` / `AutoUpdateAgain` + `Controller.SetAutoSkip`; `App.QuitText` confirm; themed snack brushes; plain error texts in TaskObserver, AppUpdater.DownloadProblem and SettingsPage backup/import; tests `UiAudit11Tests`.
 - Shared build tool `build/RepoBuild` updated to the merged master copy kept in the Sanitization project; Dependabot proposes package updates once a month; commits and pushes run the shared leak check. `.github/workflows/ci.yml` runs the C# tests on every push to `main`.

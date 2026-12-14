@@ -50,5 +50,11 @@ public static class AllowRisk
         return null;
     }
 
+    public static string Key(string list, System.Text.Json.Nodes.JsonObject x) =>
+        list.ToLowerInvariant() + "|" + string.Join("|", x
+            .Where(kv => kv.Key is not ("id" or "added" or "hits" or "action" or "blade") && kv.Value is System.Text.Json.Nodes.JsonValue v && v.ToString().Length > 0)
+            .OrderBy(kv => kv.Key, StringComparer.Ordinal)
+            .Select(kv => $"{kv.Key}={kv.Value!.ToString().ToLowerInvariant()}"));
+
     public static string Short(string why) => why.Split(". ", 2)[0].TrimEnd('.') + ".";
 }

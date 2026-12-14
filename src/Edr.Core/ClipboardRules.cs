@@ -74,12 +74,33 @@ public static partial class ClipboardRules
         var t = text.Length > MaxText ? text[..MaxText] : text;
         var flat = Flatten(t);
         if (!Shell().IsMatch(flat)) return null;
-        string? rule = null;
-        if (Bait().IsMatch(flat) && (Download().IsMatch(flat) || Hidden().IsMatch(flat) || HostTool().IsMatch(flat))) rule = FakeVerification;
-        else if (HostTool().IsMatch(flat)) rule = ScriptHost;
-        else if (Hidden().IsMatch(flat)) rule = HiddenPowerShell;
-        else if (Download().IsMatch(flat) && Execute().IsMatch(flat)) rule = DownloadAndRun;
+        var bait = Bait().IsMatch(flat);
+        string? rule;
+        if (flat.Length <= ShortText && !IsProse(flat)) rule = RuleOf(flat, bait);
+        else rule = t.Split('\n').Select(Flatten).Where(l => l.Length is > 0 and <= MaxLine && !IsProse(l)).Select(l => RuleOf(l, bait))
+            .Where(r => r is not null).OrderBy(r => Array.IndexOf(RuleNames, r)).FirstOrDefault();
         return rule is null ? null : new ClipFinding(rule, Severity[rule], Excerpt(t));
+    }
+
+    public const int ShortText = 600;
+    public const int MaxLine = 1000;
+
+    private static string? RuleOf(string flat, bool bait)
+    {
+        if (!Shell().IsMatch(flat)) return null;
+        if (bait && (Download().IsMatch(flat) || Hidden().IsMatch(flat) || HostTool().IsMatch(flat))) return FakeVerification;
+        if (HostTool().IsMatch(flat)) return ScriptHost;
+        if (Hidden().IsMatch(flat)) return HiddenPowerShell;
+        if (Download().IsMatch(flat) && Execute().IsMatch(flat)) return DownloadAndRun;
+        return null;
+    }
+
+    public static bool IsProse(string line)
+    {
+        var words = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 15) return false;
+        var plain = words.Count(w => Ps.Rx(@"^[(""']?[A-Za-z][a-z'&]*[)""']?[,.;:!?)]*$").IsMatch(w));
+        return plain >= words.Length * 0.7;
     }
 
     public static string Flatten(string text)

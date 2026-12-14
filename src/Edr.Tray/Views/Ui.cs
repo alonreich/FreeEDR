@@ -324,7 +324,7 @@ public sealed class RowItem(Row row)
                     var line = $"{Row.Entry?.S("version")}  ->  {Row.Entry?.S("latest")}   ({Row.Entry?.S("appId")})";
                     return AppFailure?.Invoke(Row) is { } f ? $"{line}  ·  Last update failed {Ui.When(f.When)}: {f.Outcome.Why}" : line;
                 }
-                case "hidden": return "Dismissed";
+                case "hidden": return "Ignored";
                 case "sys": return Row.Cols.ElementAtOrDefault(2) ?? "";
             }
             if (e is null) return "";
@@ -351,7 +351,7 @@ public sealed class RowItem(Row row)
     }
 
     public string SpokenName =>
-        string.Join(", ", new[] { Verdicts.Danger(Row).Label, Row.Muted && Row.Kind is "event" or "fail" ? "Dismissed" : "", Title, Subtitle, Ui.When(Time) }
+        string.Join(", ", new[] { Verdicts.Danger(Row).Label, Row.Muted && Row.Kind is "event" or "fail" ? "Ignored" : "", Title, Subtitle, Ui.When(Time) }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
     public string Verdict => Row.Muted ? "" : Row.Verdict;
@@ -420,7 +420,7 @@ public sealed class RowView : Border
         _bar.Background = danger.Level.Length > 0 ? Palette.ForDanger(danger.Level) : sev.Length > 0 ? Palette.ForSeverity(sev) : Palette.Line;
         _badges.Children.Clear();
         if (danger.Label.Length > 0) _badges.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)));
-        if (it.Row.Muted && it.Row.Kind is "event" or "fail") _badges.Children.Add(Ui.Pill("Dismissed", Palette.Muted));
+        if (it.Row.Muted && it.Row.Kind is "event" or "fail") _badges.Children.Add(Ui.Pill("Ignored", Palette.Muted));
         if (it.Row.Kind == "excl" && it.Row.Entry?.T("profile") == true) _badges.Children.Add(Ui.Pill("Trusted app", Palette.Ok));
         if (it.Row.Kind == "excl" && it.Row.Risk.Length > 0) _badges.Children.Add(Ui.Pill("Risky", Palette.Danger));
         if (it.Row.Kind == "vpn") _badges.Children.Add(Ui.Pill("VPN", Palette.Ok));

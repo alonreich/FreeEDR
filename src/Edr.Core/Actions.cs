@@ -98,7 +98,7 @@ public static class ActionBuilder
         {
             case "event" when e is not null && Ps.Eq(e.S("blade"), "exposure"):
                 if (n == 1 && e.I("port") == RdpScope.Port) acts.Add(new(ActionKind.LimitRdp, "Limit to my network/VPN...", Primary: true, Style: "ok"));
-                acts.Add(r.Muted ? new(ActionKind.MarkUnreviewed, "Show again") : new(ActionKind.MarkReviewed, "Dismiss", Primary: true, Style: "ok"));
+                acts.Add(r.Muted ? new(ActionKind.MarkUnreviewed, "Show again") : new(ActionKind.MarkReviewed, "Ignore for now", Primary: true, Style: "ok"));
                 if (n == 1 && Doors.IsClosable(e.I("port")))
                     acts.Add(new(ActionKind.CloseDoor, $"Close port {e.I("port")}...", Primary: true, Arg: e.I("port").ToString(System.Globalization.CultureInfo.InvariantCulture), Style: "danger"));
                 break;
@@ -178,7 +178,7 @@ public static class ActionBuilder
             case "cve":
                 acts.Add(same.All(ownCve) ? new(ActionKind.UpdateCve, $"Update now{sfx}", Primary: true) : new(ActionKind.UpdateCve, "Belongs to another account", Enabled: false));
                 if (n == 1 && r.Entry is not null) acts.Add(new(ActionKind.ReadAdvisory, "Read the advisory", Arg: AdvisoryUrl(r.Entry)));
-                acts.Add(new(ActionKind.IgnoreCve, $"Dismiss{sfx}"));
+                acts.Add(new(ActionKind.IgnoreCve, $"Ignore for now{sfx}"));
                 if (n == 1 && r.Entry is { } cv && cv.S("package").Length > 0)
                     acts.Add(Uninstaller.PipBlocked(cv.S("package")) is { } why
                         ? new(ActionKind.Uninstall, $"Uninstall {Short(cv.S("package"), 40)} ({why})", Enabled: false)
@@ -189,7 +189,7 @@ public static class ActionBuilder
                 if (r.Sec == "cve") acts.Add(same.All(ownCve) ? new(ActionKind.UpdateAgain, $"Update again{sfx}") : new(ActionKind.UpdateAgain, "Belongs to another account", Enabled: false));
                 else acts.Add(new(ActionKind.UpdateAgain, $"Update again{sfx}"));
                 acts.Add(new(ActionKind.BackToDetected, $"Show again{sfx}"));
-                acts.Add(new(ActionKind.MoveToAllowed, $"Dismiss{sfx}"));
+                acts.Add(new(ActionKind.MoveToAllowed, $"Ignore for now{sfx}"));
                 break;
             case "app":
             {
@@ -200,7 +200,7 @@ public static class ActionBuilder
                 var fixFirst = fix is WingetFix.AsAdmin or WingetFix.Reinstall or WingetFix.Manual;
                 acts.Add(new(ActionKind.UpdateApp, fixFirst ? $"Try the normal update again{sfx}" : $"Update now{sfx}", Primary: !fixFirst));
                 acts.Add(new(ActionKind.UpdateAllApps, "Update all apps"));
-                acts.Add(new(ActionKind.HideApp, $"Dismiss{sfx}"));
+                acts.Add(new(ActionKind.HideApp, $"Ignore for now{sfx}"));
                 if (n == 1 && r.Entry is { } app && app.S("process").Length > 0)
                     acts.Add(new(ActionKind.Uninstall, $"Uninstall {Short(app.S("process"), 40)}...", Primary: fix == WingetFix.Reinstall));
                 break;
@@ -249,7 +249,7 @@ public static class ActionBuilder
         void AddReviewed()
         {
             var events = same.SelectMany(x => x.Group.Count > 0 ? x.Group : x.Ev is not null ? [x.Ev] : []).ToList();
-            acts.Add(events.Any(x => !isReviewed(x)) ? new(ActionKind.MarkReviewed, $"Dismiss{sfx}") : new(ActionKind.MarkUnreviewed, $"Show again{sfx}"));
+            acts.Add(events.Any(x => !isReviewed(x)) ? new(ActionKind.MarkReviewed, $"Ignore for now{sfx}") : new(ActionKind.MarkUnreviewed, $"Show again{sfx}"));
         }
     }
 

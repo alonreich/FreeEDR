@@ -32,7 +32,7 @@ antivirus. The one part that acts is **Wail2Ban**, which blocks computers that k
 
 Highlights:
 * **Clear answers:** every alert is tagged with the part that caught it (Real-time, Anti-Malware, Defender, Event-log
-  scan, Wail2Ban, Vulnerabilities), says what happened and what to do, with the same few buttons everywhere: *Dismiss*, *Trust*, *Block*,
+  scan, Wail2Ban, Vulnerabilities), says what happened and what to do, with the same few buttons everywhere: *Ignore for now*, *Trust*, *Block*,
   *Scan with Microsoft Defender*, *Scan with VirusTotal* or *Check IP reputation*; technical details stay folded away.
 * **Learns with you:** a 7-day learning week with only critical notifications, suggestions to trust what you keep
   ignoring, and a weekly summary.

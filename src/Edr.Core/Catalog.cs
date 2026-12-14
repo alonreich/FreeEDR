@@ -11,8 +11,8 @@ public static class Catalog
         new("malware", "Malware", ["Open", "Blocked", "Trusted"], "Block", "Trust", true),
         new("edr", "Running programs", ["Open", "Blocked", "Trusted"], "Block", "Trust", true),
         new("sigma", "Windows log check", ["Open", "Blocked", "Trusted"], "Block", "Trust this rule", true),
-        new("cve", "CVE", ["Open", "Updated", "Dismissed"], "Update now", "Dismiss", true),
-        new("apps", "App Updates", ["Open", "Updated", "Dismissed"], "Update now", "Dismiss", false),
+        new("cve", "CVE", ["Open", "Updated", "Ignored for now"], "Update now", "Ignore for now", true),
+        new("apps", "App Updates", ["Open", "Updated", "Ignored for now"], "Update now", "Ignore for now", false),
         new("wail2ban", "Network & sign-ins", ["Open", "Blocked", "Trusted"], "Block IP", "Trust IP", true),
     ];
 

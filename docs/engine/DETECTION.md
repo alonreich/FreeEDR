@@ -506,6 +506,10 @@ stored, only the excerpt in the alert.
 * **Allow hits** (`AllowHits`): every realtime / Sigma allow that hides something records its id and time
   (`state.json allowHits`, `status.json allowHits` with `since`); the Trusted page shows *Last used* and offers to remove
   user trusts unused for 30 days.
+* **Clipboard prose** (`ClipboardRules.IsProse`): text over 600 characters, or one long sentence-like line (15+ words,
+  70% plain words), is checked line by line and prose lines are skipped; a real command line inside it still alerts.
+* **desktop.ini in a Startup folder** (`Verdicts.IsStartupFolderSettings`) is Info: it cannot start anything.
+* Log-cleared Sigma hits name the account, process ID and log in their story line.
 * **Plain titles, story line, ATT&CK** (`Plain.Title` / `Plain.SigmaFallback`, `Story`, `Attack`): every alert gets a
   plain title, an actor → action → target line and, where it maps, a MITRE ATT&CK technique (also in the SIEM export).
 * **Remote Desktop scope** (`RdpScope`, admin verb `limit-rdp`): block rules `FreeEDR limited door: TCP|UDP|TCPv6|UDPv6

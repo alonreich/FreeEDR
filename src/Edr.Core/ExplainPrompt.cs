@@ -13,7 +13,7 @@ public static class ExplainPrompt
         "2. CHANCE IT IS SAFE (false alarm): a percentage, and the one or two facts that decide it.\n" +
         "3. WHAT HAPPENED, step by step like for a 10-year-old: which program started which, what it touched (files, settings, network address and port) and what it tried to achieve. Did it succeed? (FreeEDR only detects; it did not block it.)\n" +
         "4. WHY IT WAS FLAGGED: what normally causes this, and what triggered it here.\n" +
-        "5. WHAT TO DO NOW: 1-3 simple steps. Should I trust it in FreeEDR (Trust), only hide this alert once (Dismiss), or block it (Block), and why.\n" +
+        "5. WHAT TO DO NOW: 1-3 simple steps. Should I trust it in FreeEDR (Trust), only hide this alert for now (Ignore for now), or block it (Block), and why.\n" +
         "6. PICTURE: make ONE image (generate a picture; if you cannot make images, draw it as an SVG or Mermaid diagram) that tells the WHOLE story of this alert so a beginner understands it in 10 seconds. " +
         "Use every fact above and skip nothing important: each program as a box with its name, its PID and its FULL file path; arrows numbered 1, 2, 3... in time order for \"started\", \"wrote / changed\", \"read\" and \"connected to\"; " +
         "every file, registry key or setting it touched, with its full path; every network connection with the remote address, port, protocol (TCP/UDP), direction (in / out), the PID and program that made it, and who owns the address if known; " +

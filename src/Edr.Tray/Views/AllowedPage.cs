@@ -30,7 +30,7 @@ public sealed class AllowedPage : UserControl
             new("Apps", () => [], "", TrustedApps),
             new("Your trusts", () => Sections(2, "malware", "edr", "sigma", "wail2ban").OrderBy(AllowHits.GroupOf, StringComparer.OrdinalIgnoreCase).ThenByDescending(r => r.Time, Ps.Order), "Nothing trusted. Press \"Trust\" on an alert to stop it coming back."),
             new("Blocked", () => Sections(1, "malware", "edr", "sigma"), "Nothing blocked."),
-            new("Dismissed", () => Sections(2, "cve").Concat(Sections(2, "apps")), "Nothing dismissed."),
+            new("Ignored for now", () => Sections(2, "cve").Concat(Sections(2, "apps")), "Nothing ignored."),
         ]);
         Content = _list;
     }
@@ -63,9 +63,12 @@ public sealed class AllowedPage : UserControl
                 var sw = new ToggleSwitch { IsChecked = _want.TryGetValue(p.Id, out var w) ? w : on, OnContent = "On", OffContent = "Off", VerticalAlignment = VerticalAlignment.Center };
                 Avalonia.Automation.AutomationProperties.SetName(sw, $"Trust {p.Name}");
                 var id = p.Id;
+                var changed = Ui.Pill("Changed - press Apply changes", Palette.Warn);
+                changed.IsVisible = _want.ContainsKey(id);
                 sw.IsCheckedChanged += (_, _) =>
                 {
                     if ((sw.IsChecked == true) == _c.State.IsProfileOn(id)) _want.Remove(id); else _want[id] = sw.IsChecked == true;
+                    changed.IsVisible = _want.ContainsKey(id);
                     pendingNote.Text = PendingText();
                     SyncApply();
                     PendingChanged?.Invoke();
@@ -73,7 +76,8 @@ public sealed class AllowedPage : UserControl
                 var installed = Profiles.IsInstalled(p);
                 var title = Ui.Row(8, Ui.T(p.Name, "h3"));
                 if (!installed) title.Children.Add(Ui.Pill("Not found on this PC", Palette.Muted));
-                if (!p.Default) title.Children.Add(Ui.Pill("Off by default", Palette.Warn));
+                if (!p.Default) title.Children.Add(Ui.Pill("Off by default", Palette.Muted));
+                title.Children.Add(changed);
                 var d = new DockPanel();
                 DockPanel.SetDock(sw, Dock.Right);
                 d.Children.Add(sw);
@@ -90,7 +94,7 @@ public sealed class AllowedPage : UserControl
         return new ScrollViewer { Content = Ui.Stack(14, Ui.Card(head), apps).Also(s => { s.MaxWidth = 1000; s.HorizontalAlignment = HorizontalAlignment.Left; }) };
     }
 
-    private string PendingText() => _want.Count == 0 ? "" : $"{Ui.Plural(_want.Count, "change")} not applied yet. Press Apply changes.";
+    private string PendingText() => _want.Count == 0 ? "" : $"{Ui.Plural(_want.Count, "change")} not applied yet ({string.Join(", ", _want.Select(kv => $"{Profiles.All.FirstOrDefault(p => p.Id == kv.Key)?.Name ?? kv.Key} {(kv.Value ? "on" : "off")}"))}). Press Apply changes.";
 
     private async Task Apply()
     {

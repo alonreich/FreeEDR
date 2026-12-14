@@ -68,7 +68,7 @@ public sealed class IncidentWindow : Window
         void Pill(Border p) { p.Margin = new Thickness(0, 0, 6, 4); pills.Children.Add(p); }
         var danger = Verdicts.Danger(_row);
         if (danger.Label.Length > 0) Pill(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)));
-        if (_row.Muted) Pill(Ui.Pill("Dismissed", Palette.Muted));
+        if (_row.Muted) Pill(Ui.Pill("Ignored", Palette.Muted));
         foreach (var by in _row.SeenBy.DefaultIfEmpty(Catalog.Module(e.S("blade")).Name)) Pill(Ui.Pill(by, Palette.Accent));
         var count = _row.Group.Count + _row.Related.Count;
         var when = Ui.When(ModelBuilder.WhenOf(e)) + (count > 1 ? $"  ·  seen {count} times" : "") +

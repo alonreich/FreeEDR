@@ -43,7 +43,7 @@ public class UiAudit8Tests
         Assert.Equal("Trust IP", Catalog.Section("wail2ban").Allow);
         Assert.Equal("Trust this rule", Catalog.Section("sigma").Allow);
         Assert.Equal("Block", Catalog.Section("sigma").Block);
-        Assert.Equal("Dismiss", Catalog.Section("cve").Allow);
+        Assert.Equal("Ignore for now", Catalog.Section("cve").Allow);
         Assert.All(Catalog.Sections, s => Assert.Equal("Open", s.Subs[0]));
     }
 
@@ -52,7 +52,7 @@ public class UiAudit8Tests
     {
         var rt = R("""{"id":"1","blade":"realtime","rule":"Encoded PowerShell command","title":"Encoded PowerShell command","severity":"High","process":"C:\\Tools\\a.exe","parent":"C:\\Tools\\b.exe"}""");
         var acts = Acts(new Row { Kind = "event", Sec = "edr", Cols = [], Ev = rt, Group = [rt] });
-        Assert.Contains(acts, a => a.Kind == ActionKind.MarkReviewed && a.Label == "Dismiss");
+        Assert.Contains(acts, a => a.Kind == ActionKind.MarkReviewed && a.Label == "Ignore for now");
         Assert.Contains(acts, a => a.Kind == ActionKind.Allow && a.Label == "Trust this chain");
         Assert.Contains(acts, a => a.Kind == ActionKind.OpenIncident && a.Label == "Full incident");
 
@@ -60,7 +60,7 @@ public class UiAudit8Tests
         Assert.Contains(Acts(new Row { Kind = "event", Sec = "sigma", Cols = [], Ev = sg, Group = [sg] }), a => a.Kind == ActionKind.Allow && a.Label == "Trust c.exe for this rule");
 
         var cve = R("""{"id":"3","cve":"CVE-1","package":"p","version":"1"}""");
-        Assert.Contains(Acts(new Row { Kind = "cve", Sec = "cve", Cols = [], Entry = cve }), a => a.Kind == ActionKind.IgnoreCve && a.Label == "Dismiss");
+        Assert.Contains(Acts(new Row { Kind = "cve", Sec = "cve", Cols = [], Entry = cve }), a => a.Kind == ActionKind.IgnoreCve && a.Label == "Ignore for now");
         var excl = R("""{"id":"4","image":"C:\\Tools\\a.exe"}""");
         Assert.Contains(Acts(new Row { Kind = "excl", Sec = "edr", Cols = [], Entry = excl }), a => a.Kind == ActionKind.RemoveAllow && a.Label == "Untrust");
         Assert.Contains(Acts(new Row { Kind = "excl", Sec = "wail2ban", Cols = [], Entry = excl }), a => a.Kind == ActionKind.RemoveAllow && a.Label == "Untrust");
@@ -71,7 +71,7 @@ public class UiAudit8Tests
         var exposure = R("""{"id":"6","blade":"exposure","title":"Remote Desktop is open","severity":"High","port":3389}""");
         var exposureActs = Acts(new Row { Kind = "event", Sec = "wail2ban", Cols = [], Ev = exposure, Group = [exposure] });
         Assert.Equal("Limit to my network/VPN...", exposureActs[0].Label);
-        Assert.Contains(exposureActs, a => a.Kind == ActionKind.MarkReviewed && a.Label == "Dismiss");
+        Assert.Contains(exposureActs, a => a.Kind == ActionKind.MarkReviewed && a.Label == "Ignore for now");
     }
 
     [Fact]

@@ -66,6 +66,13 @@ public sealed record Story(string Actor, string Action, string Target)
         var sp = SigmaProcess.Of(e);
         string V(params string[] keys) => keys.Select(k => f.GetValueOrDefault(k) ?? "").FirstOrDefault(v => v.Length > 0 && v != "-") ?? "";
         var actor = sp.Image.Length > 0 ? sp.Image : V("Path", "ScriptPath") is { Length: > 0 } script ? script : NoActor;
+        if (e.S("title").Contains("Clear", StringComparison.OrdinalIgnoreCase) && V("Log", "Channel") is { Length: > 0 } log && sp.Image.Length == 0)
+        {
+            var who = V("SubjectUserName", "User");
+            var pid = V("ClientProcessId");
+            var by = who.Length > 0 ? who + (pid.Length > 0 ? $" (process {pid})" : "") : pid.Length > 0 ? $"Process {pid}" : NoActor;
+            return new(by, "cleared the Windows log", log);
+        }
         if (V("ScriptBlock") is { Length: > 0 } block) return new(actor == NoActor ? "A PowerShell script" : actor, "ran PowerShell code", Cut(block));
         if (V("TgtIP", "DestinationIp", "DestIp") is { Length: > 0 } ip) return new(actor, "connected to", Dest(ip, V("TgtPort", "DestinationPort", "DestPort"), V("TgtHost", "DestinationHostname")));
         if (V("RegKey", "TargetObject") is { Length: > 0 } key) return new(actor, "changed the registry value", Cut(key + (V("Details") is { Length: > 0 } d ? $" = {d}" : "")));
