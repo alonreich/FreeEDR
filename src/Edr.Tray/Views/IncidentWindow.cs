@@ -41,13 +41,16 @@ public sealed class IncidentWindow : Window
         Width = 920; Height = 700; MinWidth = 720; MinHeight = 520;
         Icon = ShieldIcon.Create(ShieldState.Protected);
         Background = Palette.Bg;
-        var tabs = _tabs = new TabControl { Margin = new Thickness(16, 4, 16, 12) };
+        var tabs = _tabs = new TabControl { Margin = new Thickness(16, 4, 16, 8) };
         Control[] bodies = [Summary(e), Chain(e), Technical(e), Timeline(e), Raw(e)];
         for (var i = 0; i < TabNames.Length; i++) tabs.Items.Add(Tab(TabNames[i], bodies[i]));
         var root = new DockPanel();
         var head = Header(e);
         DockPanel.SetDock(head, Dock.Top);
         root.Children.Add(head);
+        var choices = Choices();
+        DockPanel.SetDock(choices, Dock.Bottom);
+        root.Children.Add(choices);
         root.Children.Add(tabs);
         Content = root;
         KeyDown += (_, k) => { if (k.Key == Avalonia.Input.Key.Escape) Close(); };
@@ -86,17 +89,23 @@ public sealed class IncidentWindow : Window
         var s = new StackPanel { Spacing = 10 };
         s.Children.Add(Block("", "What happened", what.Length > 0 ? what : ModelBuilder.Short(e.S("detail"), 300)));
         if (ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
-            s.Children.Add(Ui.Card(Ui.Stack(8, Ui.Row(8, Ui.Icon("\uE8B7", 15, Palette.Accent), Ui.T("Who did it (top to bottom, full paths)", "h3")),
+            s.Children.Add(Ui.Card(Ui.Stack(8, Ui.Row(8, Ui.Icon("\uE8B7", 15, Palette.Accent), Ui.T("Who started it", "h3")),
                 DetailView.ChainView(lineage, e, _c.ParentNameOf(e)))));
-        else if (new RowItem(_row).Subtitle is { Length: > 0 } who) s.Children.Add(Block("", "Who did it", who));
+        else if (new RowItem(_row).Subtitle is { Length: > 0 } who) s.Children.Add(Block("", "Who started it", who));
         s.Children.Add(Block("", "What it tried to do", Plain.Goal(e)));
         s.Children.Add(Block("", "Did it work?", future.Length > 0 ? $"{now}\n{future}" : now, Palette.Warn));
         if (todo.Length > 0) s.Children.Add(Block("", "What to do", todo, Palette.Ok));
 
-        var wrap = ActionBar.Build(_c, _c.ActionsFor([_row]), [_row], after: _ => CloseIfHandled().Observe());
-        s.Children.Add(Ui.Card(Ui.Stack(8, Ui.T("YOUR CHOICES", "label"), wrap,
-            Ui.T($"\"Help me decide\" sends the whole story of this alert to {ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name} (your names and secrets hidden).", "muted").Also(t => t.TextWrapping = TextWrapping.Wrap))));
         return s;
+    }
+
+    private Control Choices()
+    {
+        var wrap = ActionBar.Build(_c, _c.ActionsFor([_row]), [_row], after: _ => CloseIfHandled().Observe());
+        var card = Ui.Card(Ui.Stack(8, Ui.T("YOUR CHOICES", "label"), wrap,
+            Ui.T($"\"Help me decide\" sends the whole story of this alert to {ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name} (your names and secrets hidden).", "muted").Also(t => t.TextWrapping = TextWrapping.Wrap)));
+        card.Margin = new Thickness(16, 0, 16, 12);
+        return card;
     }
 
     private async Task CloseIfHandled()

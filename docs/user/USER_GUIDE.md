@@ -49,8 +49,8 @@ antivirus. The one part that acts is **Wail2Ban**: it blocks computers that keep
   **Grey II** something is paused · **Red X** protection is off or broken (engine stopped, Sysmon not working).
 * **Click**: open the dashboard. **Right-click** (short menu): the status line, *Open FreeEDR*, *Check this PC*,
   *Pause pop-ups for 1 hour* (they wait and come as one summary; *show them again* ends it early), *Update available*
-  when there is one, and *Quit (protection keeps running)* (the icon comes back at the next sign-in or from the Start
-  menu). Pausing detection itself is on Home ▸ More.
+  when there is one, and *Quit FreeEDR tray...* (asks first: pop-ups, "Was this you?" questions and the clipboard check stop until the
+  next sign-in or until you open FreeEDR from the Start menu; the engine keeps detecting). Pausing detection itself is on Home ▸ More.
 
 ## 2. The dashboard
 One tab per part across the top: **Home · All · Running programs · Malware · Windows log check · Network & sign-ins ·
@@ -140,7 +140,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   can change its address at will. Wail2Ban blocks at most 2,000 addresses at once; past that it reports new attackers
   and tells you the list is full.
 * **Updates**: *App updates* (winget, listed right after start and after every check; right-click or *Update now*
-  asks first, then opens one winget window per app; **Update all apps**; **Check now**; before the first check it says
+  asks first, then opens one winget window per app; **Update all apps**; **Check apps**; before the first check it says
   the apps were not checked yet), *Security fixes* (Python packages with a known hole and a fix; both lists show
   their count, and the tab opens on the one that has something waiting), *Updated*, *Hidden*, and **Tools** (Hayabusa, YARA,
   OSV-Scanner, Velociraptor: version and whether a newer one exists. *Update to x.y* works for a tool whose releases are
@@ -197,7 +197,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
   background; the panel at the top of *Updates* shows each one (waiting, running, worked, failed with the reason)
   and *Show what is happening* shows the full output. FreeEDR checks the installed version afterwards: only a real fix
   moves to *Updated*; a failed one stays in the list with "Last update failed" and why. **Auto-install security fixes**
-  and **Auto-update apps** (checkboxes on the page, and Settings > Automatic updates) do this by themselves.
+  and **Auto-update apps** (switches on the page, and Settings > Automatic updates) do this by themselves. To keep one
+  app from updating by itself: the app > *More options* > *Don't auto-update* (*Auto-update again* undoes it).
 * Technical words in the details pane (PID, hash, IP address, CVE, path, winget...) have a small ⓘ: point at it or click
   it for a one-line explanation.
 * Every alert has at most **three main buttons**: *Was this you?* questions: *Yes, it was me* / *No, it wasn't me* /
@@ -418,8 +419,9 @@ from source `wail2ban`, and *All ▸ Messages*).
 * Remote Desktop: keep NLA on, or limit it to your LAN / a VPN.
 
 ## 10. Monitor or Enforce
-Running programs, Malware and Network & sign-ins each show **Monitor only** or **Enforce** on their page, next to Pause.
-*Switch to Enforce* (Windows asks for administrator approval) makes that part act on what it catches:
+Running programs, Malware and Network & sign-ins each have one On / Off switch at the top of their page: *Stop what it
+catches*, *Lock away malware* and *Block bad servers*. *Turn on* (Windows asks for administrator approval) makes that
+part act on what it catches:
 * a program it catches is ended and its file is locked away (you can put it back);
 * a connection to an address on a threat list is blocked for every program.
 

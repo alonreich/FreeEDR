@@ -57,7 +57,7 @@ public sealed class AllowedPage : UserControl
             foreach (var p in group)
             {
                 var on = _c.State.IsProfileOn(p.Id);
-                var sw = new ToggleSwitch { IsChecked = _want.TryGetValue(p.Id, out var w) ? w : on, OnContent = "", OffContent = "", VerticalAlignment = VerticalAlignment.Center };
+                var sw = new ToggleSwitch { IsChecked = _want.TryGetValue(p.Id, out var w) ? w : on, OnContent = "On", OffContent = "Off", VerticalAlignment = VerticalAlignment.Center };
                 Avalonia.Automation.AutomationProperties.SetName(sw, $"Trust {p.Name}");
                 var id = p.Id;
                 sw.IsCheckedChanged += (_, _) =>

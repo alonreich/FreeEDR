@@ -776,7 +776,7 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
         if (problems.Count > 0) return new("down", "Protection has a problem", string.Join("  |  ", problems));
 
         var att = model?.Attention ?? 0;
-        var act = model?.NeedsYou.Count(r => Verdicts.Danger(r).Level == Verdicts.Act) ?? 0;
+        var act = (model?.NeedsYou.Count(r => Verdicts.Danger(r).Level == Verdicts.Act) ?? 0) + Verdicts.UrgentFixes(model).Count;
         var pausedNow = new List<string>();
         if (edr is not null && Ps.Eq(edr.S("state"), "paused")) pausedNow.Add($"All detection is paused {FormatUntil(edr)}");
         if (w2b is not null && Ps.Eq(w2b.S("state"), "paused")) pausedNow.Add($"Network & sign-ins is paused {FormatUntil(w2b)}");

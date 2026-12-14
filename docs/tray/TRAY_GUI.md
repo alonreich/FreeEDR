@@ -160,11 +160,11 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   last choice (Cancel) the default and focused button (the broad-trust warning). After *No, it wasn't me* the message
   says the answer and the alert's next step (`Controller.NotYouText`). Tray menu: status,
   *Open FreeEDR*, *Check this PC*, *Pause pop-ups for 1 hour* (`Notifier.PausedUntil`, held toasts come as one summary),
-  *Update available* when offered, *Quit (protection keeps running)*.
+  *Update available* when offered, *Quit FreeEDR tray...* (asks first, `App.QuitText`: pop-ups and the clipboard check stop).
 * **Network & sign-ins views**: the page's `ListPage` takes `viewOf` (`MainWindow.DirectionOf`: VPN rows, `network`
   trusts and `network` alerts are *out*, the rest *in*) and shows two exclusive view chips above its tabs, *Incoming
   network traffic* / *Outgoing network traffic* (`ListPage.SetView`, `ViewChanged`); tab counts follow the view. The
-  header shows one switch for the view (`MainWindow.DirectionSwitch`): *Block password guessers* (`wail2ban.block`) or
+  header shows one switch for the view (`MainWindow.DirectionSwitch` -> `PartSwitch`; no in-app confirm, UAC and the helper ask): *Block password guessers* (`wail2ban.block`) or
   *Block bad servers* (`enforce` part `network`); the module banner no longer carries an Enforce switch on this page.
 * Navigation (UI/UX round 5): a header (shield, mode pill *Monitor only* or *Enforce: ...*, engine heartbeat, message bell) over a tab strip
   (`Button.tab`, `MainWindow.Pages`): Home, **All** (key `all`, the page `activity`), one page per
@@ -182,7 +182,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   fixes* / *Auto-update apps* checkboxes. The page `activity` keeps its legacy keys. Legacy keys (`network`, `activity:edr`, ...) are mapped; `activity` with an
   event id opens the module page that holds it (`PageOfEvent`, also for `Row.Related`). Module pages: `ListPage.SetBanner`
   with `ModuleStatus.Of` and Pause/Resume of the module's `PauseBlade`; tabs *Open* (verdict not Info, or pinned), *Info
-  only*, the section's list 1, *Trusted*. Updates header: winget *Check now* (`WingetCheck.CheckNow`, last check time or
+  only*, the section's list 1, *Trusted*. Updates header: winget *Check apps* (`WingetCheck.CheckNow`, last check time or
   problem) and *Update all apps*. Tab chips show a count for the first tab and every `ListTab.Counted` one (Updates: *App
   updates*, *Security fixes*); entering Updates without a selection moves off an empty counted tab to one with rows
   (`ListPage.PreferTabWithRows`); the *App updates* empty text follows winget's state (`MainWindow.AppsEmptyText`:
@@ -260,8 +260,8 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
 * Home shows a red banner "The FreeEDR engine is not responding" (heartbeat older than 90 s) with *Restart engine*
   (elevated helper) and *Open engine log*.
 
-* **Owner round 2026-11-30.** *Monitor / Enforce* per part (`MainWindow.EnforceSwitch` in the banners of Running programs,
-  Malware, Network & sign-ins; Enforce pill on Home tiles; `Controller.SetEnforce` = `set-config` `enforceMode`); an alert
+* **Owner round 2026-11-30.** *Monitor / Enforce* per part (`MainWindow.EnforceHeader` / `PartSwitch` in the page header: *Stop what it catches*
+  (Running programs), *Lock away malware* (Malware), *Block bad servers* (Network & sign-ins); Enforce pill on Home tiles; `Controller.SetEnforce` = `set-config` `enforceMode`); an alert
   Enforce acted on shows *Stopped by Enforce* and offers **Restore and trust** (`ActionKind.RestoreAndTrust`,
   `Controller.EnforcedFor` finds the `system`/`enforced` event by `alertId`). Engine down: `TrayState.EngineProblem`
   (`Edr.Core\EngineDiagnosis`, at most once a minute) explains a missing service / engine file / Defender quarantine and
@@ -281,6 +281,15 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   "touched" target, an exited parent as "Process <pid>, already closed" or named by `ModelBuilder.ParentGuess`) sits right
   under the details header and is the first block of the incident Summary; Home card tooltips carry the chain as text.
   Network facts *Connected to* / *Owner* (`RowItem.OwnerOf` = `EdrInputs.OwnerOf`, from the engine's owner cache).
+
+* **UI audit 10 (2026-12-14).** Security fixes rated *Act now* (`Verdicts.UrgentFixes`) count in Home's traffic light,
+  `GetOverall` (tray icon) and a red Updates badge, and get a Home banner (*Install fixes* / *Open Updates*); *Show me*
+  opens Updates when no Act-now alert exists. Home cards: `HomePage.CardsToShow` shows at most 3 Act-now cards when
+  questions wait, then every question; *Show N more* opens All > Open (`all:open`). Module badges and banners are red only
+  for Act now, else the warning colour (`ModuleStatus.AttentionColor`, `Verdicts.Worst`). The incident window docks *Your
+  choices* under the tabs. The process chain is *Who started it* everywhere. Updates uses the Settings switches for the
+  automatic updates; app rows offer *Don't auto-update* / *Auto-update again* (`Controller.SetAutoSkip`). Raw exception
+  text goes to the log only. Message bar and badges use themed `Palette.SnackInfo` / `SnackError` / `OnColorText`.
 
 ## 2. Code map
 | File | Role |

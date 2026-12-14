@@ -141,7 +141,7 @@ public class UiAudit7Tests
         var a = Src(@"src\Edr.Tray\App.axaml.cs");
         Assert.Contains("\"Check this PC\"", a);
         Assert.Contains("\"Pause pop-ups for 1 hour\"", a);
-        Assert.Contains("\"Quit (protection keeps running)\"", a);
+        Assert.Contains("\"Quit FreeEDR tray...\"", a);
         Assert.DoesNotContain("new NativeMenuItem(\"Pause detection\")", a);
     }
 }

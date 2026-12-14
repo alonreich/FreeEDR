@@ -8,7 +8,7 @@ public enum ActionKind
     BackToDetected, MoveToAllowed, AllowInDefender, OpenWindowsSecurity, BanIp, RemoveAllow, UpdateCve, ReadAdvisory, IgnoreCve, UpdateApp,
     UpdateAllApps, HideApp, ShowApp, UpdateAgain, UpdateTool, OpenUrl, ScanWithDefender, VirusTotal, CheckIpReputation, OpenLocation, CopyDetails, ExplainForDummies,
     TrustFolder, OpenIncident, Uninstall, UpdateAppAdmin, InstallAppFresh, OpenAppDownload, AllowProgram, AllowRoot, OpenFolder, AboutApp,
-    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust,
+    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust, SkipAutoUpdate, AutoUpdateAgain,
 }
 
 public sealed record TrayAction(ActionKind Kind, string Label, bool Primary = false, bool Enabled = true, string? Arg = null, string Style = "");

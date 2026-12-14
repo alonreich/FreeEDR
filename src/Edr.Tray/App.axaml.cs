@@ -192,7 +192,7 @@ public partial class App : Application
             menu.Items.Add(Item("Pause pop-ups for 1 hour", () => { if (_c.Notifier is { } n) n.PausedUntil = DateTime.Now.AddHours(1); _menuKey = ""; UpdateTray(); }));
         if (offer is not null) menu.Items.Add(Item($"Update available: FreeEDR {offer.Latest}...", () => { ShowDashboard("settings", null); _c.ShowWhatsNew(offer).Observe(); }));
         menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(Item("Quit (protection keeps running)", () => ExitAsked().Observe()));
+        menu.Items.Add(Item("Quit FreeEDR tray...", () => ExitAsked().Observe()));
         _tray.Menu = menu;
     }
 
@@ -409,8 +409,11 @@ public partial class App : Application
         bmp.Save(file, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
     }
 
+    public const string QuitText = "Pop-ups, \"Was this you?\" questions and the clipboard check stop until you open FreeEDR from the Start menu or sign in again.\n\nThe engine keeps detecting and logging in the background.";
+
     private async Task ExitAsked()
     {
+        if (!await Dialogs.Confirm("Quit FreeEDR tray", QuitText, "Quit", "Keep running")) return;
         if (_window is { SettingsUnsaved: true } w)
         {
             ShowDashboard("settings", null);

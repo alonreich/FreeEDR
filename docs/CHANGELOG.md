@@ -13,6 +13,15 @@ tag and "Unreleased" is empty):
 ## Unreleased
 
 ### What's new for you
+- Urgent security fixes now show on Home and turn the tray icon red, with one button to install them.
+- Home always shows the "Was this you?" questions, so you can answer them in one click.
+- Red now means only "Act now"; a question or a check shows in yellow on every page.
+- The incident window keeps your choices at the bottom, on every tab, without scrolling.
+- Quitting the tray now asks first and says that pop-ups and the clipboard check stop until you open FreeEDR again.
+- Every protection switch looks the same: a name, On / Off and Turn on / Turn off, at the top of its page. Blocking password guessers no longer asks three times.
+- "Don't auto-update" on an app keeps it from updating by itself, without typing its winget ID.
+- Error messages say what to do instead of showing technical system text.
+- Smaller things: "Check apps" instead of "Check now" on Updates, On / Off on trusted-app switches, shorter Settings text, the message bar follows high-contrast themes.
 - After a power cut or crash, the first alerts FreeEDR records are no longer lost.
 - If a saved file (your dashboard choices, the update history, the installer's record of what it changed) gets damaged, FreeEDR now uses the last good copy instead of quietly starting from empty, and never overwrites that good copy with the damaged one.
 - The password-guessing guard can no longer be switched off by a single "trust" covering the whole internet; such a trust is refused, and an existing one is removed with a message. Trusting your own network still works.
@@ -253,6 +262,7 @@ tag and "Unreleased" is empty):
 - The scan log no longer says the Windows log rules were updated when the download failed; it says the rules were kept and how old they are, and only warns once they are more than 30 days old.
 
 ### Technical
+- UI audit 10: `Verdicts.UrgentFixes` / `Verdicts.Worst` (Edr.Core\Plain.cs) feed `ModelBuilder.GetOverall`, `HomePage` (Light, UrgentFixesBanner, CardsToShow) and `ModuleStatus.AttentionColor`; `IncidentWindow.Choices` docked; `MainWindow.PartSwitch` replaces `EnforceSwitch` and the Wail2Ban in-app confirm; `ActionKind.SkipAutoUpdate` / `AutoUpdateAgain` + `Controller.SetAutoSkip`; `App.QuitText` confirm; themed snack brushes; plain error texts in TaskObserver, AppUpdater.DownloadProblem and SettingsPage backup/import; tests `UiAudit11Tests`.
 - Shared build tool `build/RepoBuild` updated to the merged master copy kept in the Sanitization project; Dependabot proposes package updates once a month; commits and pushes run the shared leak check. `.github/workflows/ci.yml` runs the C# tests on every push to `main`.
 - Agent rules: `AGENTS.md` now holds the shared order of work (docs, changelog, comments, tests, leak check, commit); new `developer_tools\Find_and_Remove_Comments.cmd` and `Sanitize_Check.cmd` run the shared native tools.
 - Tray UI audit 10: `MainWindow.FitMinSize` clamps the minimum size to the screen's work area (Comfortable falls back to 1.0 when 1098x694 does not fit; re-applied on `Opened` / `ScalingChanged`); `Dialogs.Choose(danger, dangerIndex)` makes Cancel the default and focused button (used by the broad-trust warning); `Controller.NotYouText` + `Send(doneText)` for "No, it wasn't me"; Settings `Field` keeps its input, label and tip, sets the error as the input's help text with a polite live region, and `Form.ErrorLabels` names the fields; `Button.info` / `Button.link` min 24x24; `ChoiceChip` (RadioButton styled as `ToggleButton.chip`, arrow keys) in a `ChoiceGroup` (Group automation peer); `AllowedPage.HasPending` / `PendingChanged` drive a "Not applied" tab badge, a leave message and an exit prompt; remove chips are named "Remove ..." with Undo; inner "Advanced" expanders replaced by an always-visible "MORE" block; one primary button in the Updates header; `MainWindow.MakeRoomForSnack` pads the page under the message bar. Tests: `UiAudit10Tests`.

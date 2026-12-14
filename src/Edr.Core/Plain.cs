@@ -22,6 +22,15 @@ public static class Verdicts
         return ("", "");
     }
 
+    public static IReadOnlyList<Row> UrgentFixes(TrayModel? m) =>
+        m is not null && m.Sec.TryGetValue("cve", out var s) ? s.Rows[0].Where(r => !r.Muted && Danger(r).Level == Act).ToList() : [];
+
+    public static string Worst(IEnumerable<Row> rows)
+    {
+        var levels = rows.Select(r => Danger(r).Level).ToList();
+        return levels.Contains(Act) ? Act : levels.Contains(Check) ? Check : levels.Contains(Fyi) ? Fyi : "";
+    }
+
     private static readonly HashSet<string> Lolbins = new(StringComparer.OrdinalIgnoreCase)
     {
         "pwsh.exe", "powershell.exe", "powershell_ise.exe", "cmd.exe", "rundll32.exe", "regsvr32.exe", "mshta.exe", "wscript.exe", "cscript.exe",

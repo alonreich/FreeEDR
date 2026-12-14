@@ -17,6 +17,14 @@ public sealed class AppUpdater
     private bool _interruptedChecked;
     private CancellationTokenSource? _cts;
 
+    public static string DownloadProblem(Exception e) => e switch
+    {
+        HttpRequestException => "GitHub could not be reached",
+        UnauthorizedAccessException => "FreeEDR may not write to its download folder",
+        InvalidDataException => "the downloaded file was damaged",
+        _ => "the download stopped or the disk is full",
+    };
+
     public AppUpdater(EdrPaths paths, Preferences prefs)
     {
         _release = new AppRelease(paths);
@@ -153,7 +161,7 @@ public sealed class AppUpdater
         }
         catch (Exception e) when (e is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException)
         {
-            Set(UpdatePhase.Failed, $"The update was not downloaded: {e.Message} Nothing was changed; try again later.");
+            Set(UpdatePhase.Failed, $"The update was not downloaded: {DownloadProblem(e)}. Nothing was changed; try again later.");
             return false;
         }
         finally { _cts = null; cts.Dispose(); }

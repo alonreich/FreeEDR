@@ -100,7 +100,7 @@ public sealed class SettingsPage : UserControl
         var searchRow = Ui.Row(8, Ui.Icon("", 16, Palette.Muted), _search, _clearSearch);
 
         _root.Children.Add(Ui.Stack(4, Ui.T("Settings", "h1"),
-            Ui.T("\"Just for you\" applies at once. PC settings apply to everyone: change, then Save.", "sub"),
+            Ui.T("PC settings need Save.", "sub"),
             searchRow));
         _you = YouSection();
         _auto = AutoSection();
@@ -331,6 +331,15 @@ public sealed class SettingsPage : UserControl
         apps.IsCheckedChanged += (_, _) => { if (_c.Prefs.AutoApps != (apps.IsChecked == true)) { _c.Prefs.AutoApps = apps.IsChecked == true; _c.Say(_c.Prefs.AutoApps ? "Apps now update by themselves." : "App updates wait for you again."); } };
         var chips = new WrapPanel { Orientation = Orientation.Horizontal };
         var box = new TextBox { PlaceholderText = "winget ID, e.g. Mozilla.Firefox", Width = 220 };
+        AutomationProperties.SetName(box, "Never auto-update: winget ID");
+        var skipError = new TextBlock { Foreground = Palette.ErrorText, FontSize = 11.5, IsVisible = false, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 560 };
+        AutomationProperties.SetLiveSetting(skipError, Avalonia.Automation.AutomationLiveSetting.Polite);
+        void SkipError(string text)
+        {
+            skipError.Text = text;
+            skipError.IsVisible = text.Length > 0;
+            AutomationProperties.SetHelpText(box, text);
+        }
         void Chips()
         {
             chips.Children.Clear();
@@ -349,17 +358,18 @@ public sealed class SettingsPage : UserControl
         void AddSkip()
         {
             var id = (box.Text ?? "").Trim();
-            if (!ActionBuilder.IsValidWingetId(id)) { _c.Say("Type the app's winget ID (shown on its line under Updates, for example Mozilla.Firefox).", true); return; }
-            _c.Prefs.AutoSkip = [.. _c.Prefs.AutoSkip, id];
+            if (!ActionBuilder.IsValidWingetId(id)) { SkipError("Type the app's winget ID, for example Mozilla.Firefox. Easier: Updates > the app > More options > Don't auto-update."); return; }
+            SkipError("");
             box.Text = "";
-            Chips();
+            _c.SetAutoSkip(id, true);
         }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddSkip(); e.Handled = true; } };
+        _c.AutoSkipChanged += Chips;
         Chips();
-        return Section("\uE895", "Automatic updates", "Your account only. Applies at once. You are always told what was updated, and what failed and why.",
+        return Section("\uE895", "Automatic updates", "Only you. Applies at once.",
             Row("Auto-install security fixes", cve, "On: Python security fixes install by themselves and you are told. A failed fix is retried the next day. The same switch is on the Updates page."),
             Row("Auto-update apps", apps, "On: app updates install by themselves. Hidden apps and the apps below are left alone. The same switch is on the Updates page."),
-            Row("Never auto-update", Ui.Stack(6, chips, Ui.Row(8, box, Ui.Btn("Add", "small", AddSkip))), "Apps (by winget ID) that FreeEDR never updates by itself, for example a program whose new version you do not want yet. You can still update them by hand."));
+            Row("Never auto-update", Ui.Stack(6, chips, Ui.Row(8, box, Ui.Btn("Add", "small", AddSkip).Also(b => AutomationProperties.SetName(b, "Add to never auto-update"))), skipError), "Apps (by winget ID) that FreeEDR never updates by itself, for example a program whose new version you do not want yet. You can still update them by hand."));
     }
 
     private Control YouSection()
@@ -445,7 +455,7 @@ public sealed class SettingsPage : UserControl
         var resetPrefs = Ui.Btn("Reset my preferences...", "ghost small", () => RestorePersonalDefaults().Observe(), icon: "", tip: "Puts every \"Just for you\" choice above back to its default, for your account only.");
 
         SyncYou();
-        return Section("", "Just for you", "Your account only. Changes apply at once, no approval needed.",
+        return Section("", "Just for you", "Only you. Applies at once.",
             Row("Notify me about", notifyPills, "Which alerts pop up. Critical alerts and \"Was this you?\" questions always do. Every alert is still listed in its tab.",
                 below: _learning),
             Row("Quiet while these run", quietBox, "While one of these runs (a game, a video call), pop-ups wait and you get one summary afterwards. Detection keeps running.",
@@ -1249,7 +1259,7 @@ public sealed class SettingsPage : UserControl
         if (top is null) return;
         JsonObject backup;
         try { backup = await _c.CreateBackup(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _c.Say($"The backup was not made: the settings could not be read ({e.Message}).", true); return; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _c.State.Log.Write($"Backup failed: {e.GetType().Name}: {e.Message}"); _c.Say("The backup was not made: FreeEDR could not read its settings. Try again in a minute.", true); return; }
         var keepSecretFeed = true;
         if (SettingsBackup.FeedOf(backup) == SettingsBackup.FeedInBackup.Secret)
         {
@@ -1273,7 +1283,8 @@ public sealed class SettingsPage : UserControl
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            _c.Say($"The backup was not saved: {file.Name} could not be written ({e.Message}).", true);
+            _c.State.Log.Write($"Backup not written: {e.GetType().Name}: {e.Message}");
+            _c.Say($"The backup was not saved: {file.Name} could not be written. Pick another folder and try again.", true);
             return;
         }
         var local = file.TryGetLocalPath();
@@ -1299,7 +1310,8 @@ public sealed class SettingsPage : UserControl
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            await Dialogs.Info("Import settings", $"The file could not be read: {e.Message}", true);
+            _c.State.Log.Write($"Import failed: {e.GetType().Name}: {e.Message}");
+            await Dialogs.Info("Import settings", "The file could not be read. Close any program that has it open, or copy it to Documents, then try again.", true);
             return;
         }
         if (HasUnsaved && !await Dialogs.Confirm("Import settings", "You have unsaved changes on this page. Importing reloads the page and throws them away.", "Import anyway")) return;

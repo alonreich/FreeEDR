@@ -32,7 +32,7 @@ public static class TaskObserver
         if (inner.All(x => x is OperationCanceledException)) return;
         var first = inner.FirstOrDefault() ?? e;
         _log($"Background work failed ({what}): {first.GetType().Name}: {first.Message}{Environment.NewLine}{first.StackTrace}");
-        try { _notify?.Invoke($"That did not work: {first.Message}"); }
+        try { _notify?.Invoke("Something went wrong. Try again; if it keeps failing, Settings > Troubleshoot > Open logs shows the details."); }
         catch (InvalidOperationException n) { _log($"Could not show the failure of {what}: {n.Message}"); }
     }
 }

@@ -4,6 +4,8 @@ namespace EdrBuild;
 
 internal static class Cli
 {
+    public static readonly string[] InheritedSdkVariables = ["MSBuildExtensionsPath", "MSBuildSDKsPath", "MSBUILD_EXE_PATH", "MSBuildLoadMicrosoftTargetsReadOnly", "DOTNET_HOST_PATH"];
+
     public static int Run(string exe, IEnumerable<string> args, BuildLog log, string? workDir = null, bool quiet = false)
     {
         var psi = new ProcessStartInfo(exe)
@@ -13,6 +15,8 @@ internal static class Cli
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
         if (string.Equals(exe, WindowsPowerShell, StringComparison.OrdinalIgnoreCase)) psi.Environment.Remove("PSModulePath");
+        if (string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase))
+            foreach (var v in InheritedSdkVariables) psi.Environment.Remove(v);
         try
         {
             using var p = Process.Start(psi)!;

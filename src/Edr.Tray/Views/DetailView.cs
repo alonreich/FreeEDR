@@ -78,7 +78,7 @@ public sealed class DetailView : Border
         }
         root.Children.Add(header);
         if (rows.Count == 1 && e is not null && r.Kind is "event" or "defender" or "fail" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
-            root.Children.Add(Section("\uE8B7", "Who started it (top to bottom)", ChainView(lineage, e, _c.ParentNameOf(e))));
+            root.Children.Add(Section("\uE8B7", "Who started it", ChainView(lineage, e, _c.ParentNameOf(e))));
 
         if (rows.Count == 1 && e is not null && r.Kind == "event" && _c.Insights.ShouldSuggest(e))
         {

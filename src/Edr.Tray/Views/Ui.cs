@@ -46,6 +46,9 @@ public static class Palette
     public static readonly SolidColorBrush ModSigma = Themed("#93DCCD", "#0B5E4F");
     public static readonly SolidColorBrush ModIntrusion = Themed("#ECC07A", "#734700");
     public static readonly SolidColorBrush ModUpdates = Themed("#C3CCDC", "#404C64");
+    public static readonly SolidColorBrush SnackInfo = Themed("#2B467A", "#2B467A");
+    public static readonly SolidColorBrush SnackError = Themed("#B8323F", "#B42634");
+    public static readonly SolidColorBrush OnColorText = Themed("#FFFFFF", "#FFFFFF");
 
     public static bool IsHighContrast { get; private set; }
 
@@ -65,6 +68,9 @@ public static class Palette
         foreach (var b in new[] { Accent, Ok, Warn, Danger, Paused, Info, SevHigh, ModLive, ModMalware, ModDefender, ModSigma, ModIntrusion, ModUpdates }) b.Color = link;
         foreach (var b in new[] { BadgeNeutral, BadgeWarn }) b.Color = highlight;
         PrimaryButtonText.Color = highlightText;
+        SnackInfo.Color = highlight;
+        SnackError.Color = highlight;
+        OnColorText.Color = highlightText;
     }
 
     public static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
@@ -130,7 +136,7 @@ public static class Ui
         Background = solid ? color : Palette.Tint(color, 0x2E),
         BorderBrush = Palette.Tint(color, 0x80),
         BorderThickness = new Thickness(1),
-        Child = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = solid ? Brushes.White : color, TextWrapping = TextWrapping.NoWrap },
+        Child = new TextBlock { Text = text, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = solid ? Palette.OnColorText : color, TextWrapping = TextWrapping.NoWrap },
         VerticalAlignment = VerticalAlignment.Center,
     };
 
@@ -387,7 +393,7 @@ public sealed class RowView : Border
         _sub.IsVisible = it.Subtitle.Length > 0;
         var lineage = it.Row.Ev is { } ev && it.Row.Kind is "event" or "defender" or "fail" ? ActionBuilder.Lineage(ev) : [];
         ToolTip.SetTip(_sub, lineage.Count > 0
-            ? "Who started it, top to bottom:\n" + string.Join("\n", lineage.Select((x, i) => $"{new string(' ', i * 2)}{(i == 0 ? "" : "└ ")}{x.Path}{(x.Pid.Length > 0 ? $"  (PID {x.Pid})" : "")}"))
+            ? "Who started it:\n" + string.Join("\n", lineage.Select((x, i) => $"{new string(' ', i * 2)}{(i == 0 ? "" : "└ ")}{x.Path}{(x.Pid.Length > 0 ? $"  (PID {x.Pid})" : "")}"))
             : it.Subtitle.Length > 60 ? it.Subtitle : null);
         var where = it.Location;
         _path.Text = where.Length > 0 ? "📁 " + where : "";

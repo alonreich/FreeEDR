@@ -44,6 +44,7 @@ public sealed class HomePage : UserControl
             items.Add(Banner("", Palette.Danger, problem.Title, since + problem.Text, fix));
         }
         if (Risky() is { } risky) items.Add(risky);
+        if (UrgentFixesBanner() is { } fixes) items.Add(fixes);
         if (m is not null && m.NeedsYou.Count > 0)
         {
             items.Add(Ui.T($"Needs you now ({m.NeedsYou.Count})", "h2"));
@@ -77,20 +78,33 @@ public sealed class HomePage : UserControl
             $"{names}{(risky.Count > 3 ? ", ..." : "")}. An attacker using it would be hidden too. Untrust, then choose \"Trust this chain\" next time.", act);
     }
 
+    private Control? UrgentFixesBanner()
+    {
+        var rows = Verdicts.UrgentFixes(_c.State.Model);
+        if (rows.Count == 0) return null;
+        var names = string.Join(", ", rows.Take(3).Select(r => ModelBuilder.Short(new RowItem(r).Title, 60)));
+        var install = Ui.Btn(rows.Count == 1 ? "Install fix" : "Install fixes", "primary small", () => _c.Run(new TrayAction(ActionKind.UpdateCve, ""), rows).Observe());
+        install.IsEnabled = !_c.Jobs.Busy;
+        var act = Ui.Row(6, install, Ui.Btn("Open Updates", "small", () => _navigate("updates", null)));
+        return Banner("", Palette.Danger, rows.Count == 1 ? "1 urgent security fix" : $"{rows.Count} urgent security fixes",
+            $"{names}{(rows.Count > 3 ? ", ..." : "")}. Known attacks work against these until they are updated.", act);
+    }
+
     public static bool HeroRestarts(bool engineAlive, string overallKey) => !engineAlive && overallKey == "down";
 
     public static (string Level, string Title, string Sentence) Light(TrayModel? m, bool engineAlive, string overallKey)
     {
         var needs = m?.NeedsYou ?? [];
-        var act = needs.Count(r => Verdicts.Danger(r).Level == Verdicts.Act);
+        var actEvents = needs.Count(r => Verdicts.Danger(r).Level == Verdicts.Act);
+        var act = actEvents + Verdicts.UrgentFixes(m).Count;
         var asks = needs.Count(r => r.Pinned);
-        var check = needs.Count - act - asks;
+        var check = needs.Count - actEvents - asks;
         if (!engineAlive && overallKey == "down") return (Verdicts.Act, "Act now: FreeEDR is not running", "Nothing is being watched until it runs again.");
-        string Rest(int n, string what) => n > 0 ? $" Also {Ui.Plural(n, what)}." : "";
-        if (act > 0) return (Verdicts.Act, act == 1 ? "Act now: 1 thing" : $"Act now: {act} things",
-            $"Something on this PC needs you today.{Rest(asks, "question")}{Rest(check, "alert")} Press \"Show me\".");
+        var also = new[] { asks > 0 ? Ui.Plural(asks, "question") : "", check > 0 ? Ui.Plural(check, "alert") : "" }.Where(x => x.Length > 0).ToList();
+        var rest = also.Count > 0 ? $" Also {string.Join(" and ", also)}." : "";
+        if (act > 0) return (Verdicts.Act, act == 1 ? "Act now: 1 thing" : $"Act now: {act} things", $"Something on this PC needs you today.{rest}");
         if (asks > 0) return (Verdicts.Check, asks == 1 ? "Was this you? 1 question" : $"Was this you? {asks} questions",
-            $"Only you can tell. Press \"Show me\" and answer Yes or No.{Rest(check, "alert")}");
+            $"Only you can tell.{(check > 0 ? $" Also {Ui.Plural(check, "alert")}." : "")}");
         if (check > 0) return (Verdicts.Fyi, "All good", $"Nothing urgent. {Ui.Plural(check, "alert")} to look at when you have time.");
         return (Verdicts.Fyi, "All good", "Nothing needs you. FreeEDR keeps watching this PC.");
     }
@@ -108,11 +122,15 @@ public sealed class HomePage : UserControl
         var state = level == Verdicts.Fyi ? ShieldState.Protected : ShieldIcon.From(ov.Key);
         var img = new Image { Source = ShieldIcon.Bitmap(state, 96), Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Center };
         Button action;
+        var firstRow = ShowMeTarget(m);
+        var fixesFirst = Verdicts.UrgentFixes(m).Count > 0 && (firstRow is null || Verdicts.Danger(firstRow).Level != Verdicts.Act);
         if (level == Verdicts.Act && HeroRestarts(_c.State.EngineAlive, ov.Key))
             action = _c.State.EngineProblem is { CanRestart: false }
                 ? Ui.Btn("Get FreeEDR Setup", "danger", _c.OpenReleasePage, tip: "FreeEDR's engine is gone. Setup puts it back.")
                 : Ui.Btn("Restart engine", "danger", () => _c.RestartEngine().Observe());
-        else if (ShowMeTarget(m) is { } first)
+        else if (fixesFirst)
+            action = Ui.Btn("Show me", "primary", () => _navigate("updates", null), tip: "Opens the urgent security fixes.");
+        else if (firstRow is { } first)
         {
             action = Ui.Btn("Show me", level == Verdicts.Fyi ? "small" : "primary", () => _c.IncidentRequested?.Invoke(first), tip: "Opens the most important alert.");
         }
@@ -152,13 +170,25 @@ public sealed class HomePage : UserControl
 
     private Control NeedsYou(TrayModel m)
     {
-        var rows = m.NeedsYou.OrderBy(r => Verdicts.Danger(r).Level == Verdicts.Act ? 0 : r.Pinned ? 1 : 2).ToList();
+        var shown = CardsToShow(m.NeedsYou);
         var list = new StackPanel { Spacing = 0 };
         Grid.SetIsSharedSizeScope(list, true);
-        for (var i = 0; i < Math.Min(rows.Count, MaxCards); i++) list.Children.Add(Card(rows[i], i == 0));
-        if (rows.Count > MaxCards)
-            list.Children.Add(Ui.Btn($"{rows.Count - MaxCards} more - open All", "link", () => _navigate("all", null)).Also(b => b.Margin = new Thickness(14, 4)));
+        for (var i = 0; i < shown.Count; i++) list.Children.Add(Card(shown[i], i == 0));
+        var hidden = m.NeedsYou.Count - shown.Count;
+        if (hidden > 0)
+            list.Children.Add(Ui.Btn($"Show {hidden} more", "link", () => _navigate("all:open", null)).Also(b => b.Margin = new Thickness(14, 4)));
         return Ui.Card(list, "card").Also(c => c.Padding = new Thickness(0));
+    }
+
+    public const int MaxActCards = 3;
+
+    public static List<Row> CardsToShow(IReadOnlyList<Row> needs)
+    {
+        var ordered = needs.OrderBy(r => Verdicts.Danger(r).Level == Verdicts.Act ? 0 : r.Pinned ? 1 : 2).ToList();
+        var asks = ordered.Where(r => r.Pinned).ToList();
+        var must = ordered.Where(r => Verdicts.Danger(r).Level == Verdicts.Act).Take(asks.Count > 0 ? MaxActCards : MaxCards).Concat(asks).ToList();
+        var pick = must.Concat(ordered.Where(r => !must.Contains(r))).Take(Math.Max(MaxCards, must.Count)).ToHashSet();
+        return ordered.Where(pick.Contains).ToList();
     }
 
     private Control Card(Row r, bool first)
@@ -220,7 +250,7 @@ public sealed class HomePage : UserControl
     {
         var lineage = ActionBuilder.Lineage(e).ToList();
         if (lineage.Count == 0) return "";
-        var lines = new List<string> { "Who started it, top to bottom:" };
+        var lines = new List<string> { "Who started it:" };
         if (ActionBuilder.ParentOf(e).Length == 0 && e.S("parentPid").Length > 0)
             lines.Add(parentGuess.Length > 0 ? $"{parentGuess}  (PID {e.S("parentPid")}, already closed)" : $"process {e.S("parentPid")}  (already closed, name not recorded)");
         foreach (var (path, pid) in lineage) lines.Add($"{new string(' ', (lines.Count - 1) * 2)}\u2514 {path}{(pid.Length > 0 ? $"  (PID {pid})" : "")}");

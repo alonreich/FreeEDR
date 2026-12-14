@@ -194,8 +194,22 @@ public sealed class Controller
             r => r.Entry is { } v && ActionBuilder.OwnsCve(v, State.CurrentSid, UserProfile), State.IsReviewed, AppFailureOf, Locations.Get);
         if (rows is [{ Ev: { } ev }] && EnforcedFor(ev.S("id")) is { } done && (done.T("quarantineId") || done.T("blockedIp")))
             acts.Insert(0, new TrayAction(ActionKind.RestoreAndTrust, "Restore and trust", Primary: true, Style: "ok"));
+        if (rows is [{ Kind: "app" or "hidden", Entry: { } app }] && app.S("appId") is { Length: > 0 } appId && ActionBuilder.IsValidWingetId(appId))
+            acts.Add(Prefs.IsAutoSkipped(appId) ? new TrayAction(ActionKind.AutoUpdateAgain, "Auto-update again", Arg: appId) : new TrayAction(ActionKind.SkipAutoUpdate, "Don't auto-update", Arg: appId));
         return acts;
     }
+
+    public void SetAutoSkip(string id, bool skip)
+    {
+        var was = Prefs.IsAutoSkipped(id);
+        if (was == skip) return;
+        Prefs.AutoSkip = skip ? [.. Prefs.AutoSkip, id] : Prefs.AutoSkip.Where(x => !Ps.Eq(x, id)).ToList();
+        AutoSkipChanged?.Invoke();
+        Say(skip ? $"{id} is no longer updated by itself. You can still update it by hand." : $"{id} updates by itself again.", false, "Undo", () => SetAutoSkip(id, was));
+        Refresh();
+    }
+
+    public event Action? AutoSkipChanged;
 
     public string ParentNameOf(Rec e) => ModelBuilder.ParentGuess(e, State.Inputs.Events);
 
@@ -330,6 +344,9 @@ public sealed class Controller
             case ActionKind.UpdateAppAdmin: await UpdateApps(same, AppUpdateMode.Admin); break;
             case ActionKind.InstallAppFresh: await UpdateApps(same, AppUpdateMode.Fresh); break;
             case ActionKind.OpenAppDownload: await OpenAppDownloads(same); break;
+            case ActionKind.SkipAutoUpdate or ActionKind.AutoUpdateAgain when a.Arg is { Length: > 0 } skipId:
+                SetAutoSkip(skipId, a.Kind == ActionKind.SkipAutoUpdate);
+                break;
             case ActionKind.HideApp:
             {
                 var hidden = new List<string>();
