@@ -8,12 +8,12 @@ public static class Catalog
 
     public static readonly SectionInfo[] Sections =
     [
-        new("malware", "Malware", ["Open", "Flagged", "Trusted"], "Flag as threat", "Trust", true),
-        new("edr", "Running programs", ["Open", "Flagged", "Trusted"], "Flag as threat", "Trust", true),
-        new("sigma", "Windows log check", ["Open", "Flagged", "Trusted"], "Flag as threat", "Trust this rule", true),
-        new("cve", "CVE", ["Open", "Updated", "Hidden"], "Update now", "Hide", true),
-        new("apps", "App Updates", ["Open", "Updated", "Hidden"], "Update now", "Hide", false),
-        new("wail2ban", "Network & sign-ins", ["Open", "Banned", "Trusted"], "Ban IP", "Trust IP", true),
+        new("malware", "Malware", ["Open", "Blocked", "Trusted"], "Block", "Trust", true),
+        new("edr", "Running programs", ["Open", "Blocked", "Trusted"], "Block", "Trust", true),
+        new("sigma", "Windows log check", ["Open", "Blocked", "Trusted"], "Block", "Trust this rule", true),
+        new("cve", "CVE", ["Open", "Updated", "Dismissed"], "Update now", "Dismiss", true),
+        new("apps", "App Updates", ["Open", "Updated", "Dismissed"], "Update now", "Dismiss", false),
+        new("wail2ban", "Network & sign-ins", ["Open", "Blocked", "Trusted"], "Block IP", "Trust IP", true),
     ];
 
     public static SectionInfo Section(string key) => Sections.First(s => s.Key == key);
@@ -124,7 +124,7 @@ public static class Catalog
         ["wpbbin"] = "OEM Motherboard Boot Binary (wpbbin.exe)", ["powershell-store"] = "PowerShell 7 from the Microsoft Store", ["keypulse"] = "KeyPulse", ["freesnip"] = "FreeSnip",
         ["edge"] = "Microsoft Edge & WebView (browser updates)", ["zoom"] = "Zoom Workplace (meeting launcher)",
         ["teams"] = "Microsoft Teams", ["slack"] = "Slack", ["webex"] = "Cisco Webex",
-        ["vscode"] = "Visual Studio Code (Microsoft)", ["git"] = "Git for Windows",
+        ["vscode"] = "Visual Studio Code (Microsoft)", ["git"] = "Git for Windows", ["dotnet-sdk"] = "Microsoft developer tools (.NET SDK, MSBuild)",
         ["docker"] = "Docker Desktop", ["chrome"] = "Google Chrome", ["dropbox"] = "Dropbox",
     };
 

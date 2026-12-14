@@ -146,6 +146,14 @@ public sealed class Insights
 
     public bool IsDismissed(Rec e) => Dismissed.Truthy(KeyOf(e));
 
+    public bool IsDismissed(string key) => Dismissed.Truthy(key);
+
+    public void Dismiss(string key)
+    {
+        Dismissed[key] = true;
+        Save();
+    }
+
     public void Dismiss(Rec e)
     {
         Dismissed[KeyOf(e)] = true;

@@ -21,7 +21,25 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
                !Ps.Eq(e.S("rule"), "WMI persistence") && !_in.RuleNames.Contains(e.S("rule"));
     }
 
-    public bool IsReviewed(Rec e) => e.T("legacy") || _in.Reviewed.Contains(e.S("id")) || IsRetired(e);
+    public bool IsReviewed(Rec e) => e.T("legacy") || _in.Reviewed.Contains(e.S("id")) || IsRetired(e) || ConfirmedNetwork(e) is not null;
+
+    public const int ConfirmedNetworkDays = 30;
+
+    private Dictionary<string, List<string>>? _confirmedLogins;
+
+    public static string LoginNetworkKey(Rec e) => $"{e.S("user")}|{SignInRules.NetworkOf(e.S("ip"))}";
+
+    public string? ConfirmedNetwork(Rec e)
+    {
+        if (!Ps.Eq(e.S("blade"), "wail2ban") || !Ps.Eq(e.S("kind"), "login") || e.S("ip").Length == 0 || _in.Reviewed.Contains(e.S("id"))) return null;
+        _confirmedLogins ??= _in.Events.Where(x => Ps.Eq(x.S("blade"), "wail2ban") && Ps.Eq(x.S("kind"), "login") && _in.Reviewed.Contains(x.S("id")))
+            .GroupBy(LoginNetworkKey, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Select(x => x.S("time")).ToList(), StringComparer.OrdinalIgnoreCase);
+        if (!_confirmedLogins.TryGetValue(LoginNetworkKey(e), out var times) || !DateTime.TryParse(e.S("time"), CultureInfo.InvariantCulture, out var at)) return null;
+        foreach (var t in times)
+            if (DateTime.TryParse(t, CultureInfo.InvariantCulture, out var c) && Math.Abs((at - c).TotalDays) <= ConfirmedNetworkDays)
+                return SignInRules.NetworkOf(e.S("ip"));
+        return null;
+    }
 
     private bool AllReviewed(IEnumerable<Rec> members) => members.All(IsReviewed);
 
@@ -264,9 +282,10 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
 
     private Row EventRow(string sec, Rec rep, IReadOnlyList<Rec> members, int totalCount = 0)
     {
-        var count = totalCount > 0 ? totalCount : members.Count;
+        var count = (totalCount > 0 ? totalCount : members.Count) + members.Sum(m => Math.Max(0, m.I("repeats")));
         var history = IsHistory(rep);
-        var pinned = Ps.Match(rep.S("title"), Catalog.ConfirmPattern) && !history;
+        var known = ConfirmedNetwork(rep);
+        var pinned = Ps.Match(rep.S("title"), Catalog.ConfirmPattern) && !history && known is null;
         var title = (pinned ? "Was this you?   " : "") + rep.S("title");
         if (count > 1) title += $"   (x{count})";
         var detail = Short(rep.S("detail"));
@@ -282,6 +301,8 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             (verdict, why) = (Verdicts.ProbablyFine, $"The same command was also started by software with a valid digital signature ({maker}).");
         if (history)
             (verdict, why) = (Verdicts.Info, $"It happened {FormatWhen(rep.S("eventTime"), "dd MMM HH:mm")}, before FreeEDR was installed. Listed for reference: open it only if you do not recognise it.");
+        if (known is not null)
+            (verdict, why) = (Verdicts.Info, $"You already said a sign-in from this network ({known}) was you, within {ConfirmedNetworkDays} days.");
         if (verdict == Verdicts.NeedsYou && !pinned && IsWindowsTalkingToMicrosoft(rep, _in.OwnerOf(rep.S("destIp")), _signers.SignerOf))
             (verdict, why) = (Verdicts.Info, $"Windows' own rundll32 (signed by Microsoft) talked to a Microsoft server ({_in.OwnerOf(rep.S("destIp"))}).");
         return NewRow("event", rep.S("time"), rep.S("severity"), cols) with
@@ -709,16 +730,26 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             Add(m, "apps", 2, r with { EntryId = id, Key = $"hidden-{id}" });
         }
 
-        foreach (var hx in _in.History)
+        foreach (var hx in DistinctHistory(_in.History))
         {
             Row r;
             var sec = hx.S("sec");
             if (Ps.Eq(sec, "cve")) r = NewRow("hist", hx.S("time"), "", hx.S("time"), hx.S("cve"), hx.S("package"), hx.S("version"), hx.S("fixed"));
-            else if (Ps.Eq(sec, "apps")) r = NewRow("hist", hx.S("time"), "", hx.S("time"), hx.S("name"), hx.S("version"), hx.S("latest"));
+            else if (Ps.Eq(sec, "apps")) r = NewRow("hist", hx.S("time"), "", hx.S("time"), AppName(hx), hx.S("version"), hx.S("latest"));
             else continue;
             Add(m, sec.ToLowerInvariant(), 1, r with { Entry = hx, Key = hx.S("id") });
         }
     }
+
+    public static string AppName(Rec app) =>
+        app.S("name").Length > 0 ? app.S("name") : app.S("appId").Length > 0 ? app.S("appId") : app.S("process").Length > 0 ? Ps.Leaf(app.S("process")) : app.S("key");
+
+    public static string HistoryKey(Rec h) => Ps.Eq(h.S("sec"), "cve")
+        ? $"cve|{h.S("cve")}|{h.S("package")}|{h.S("fixed")}"
+        : $"{h.S("sec")}|{(h.S("appId").Length > 0 ? h.S("appId") : AppName(h))}|{h.S("latest")}";
+
+    public static IEnumerable<Rec> DistinctHistory(IEnumerable<Rec> history) =>
+        history.GroupBy(HistoryKey, StringComparer.OrdinalIgnoreCase).Select(g => g.OrderByDescending(h => h.S("time"), Ps.Order).First());
 
     public static string PipRoot(string path)
     {

@@ -319,7 +319,7 @@ internal static class Sweep
         var list = rules.ToList();
         var all = list.Where(r => r.Active && Ps.Eq(r.Dir, "In") && Ps.Eq(r.Action, "Allow") && r.Protocol is 6 or -1).ToList();
         var blocks = list.Where(r => r.Active && Ps.Eq(r.Dir, "In") && Ps.Eq(r.Action, "Block") && r.Protocol is 6 or 256 or -1
-                                     && r.App.Length == 0 && r.Service.Length == 0 && r.Package.Length == 0 && r.Remote.Length == 0).ToList();
+                                     && r.App.Length == 0 && r.Service.Length == 0 && r.Package.Length == 0 && (r.Remote.Length == 0 || r.Name.StartsWith(RdpScope.RulePrefix + " ", StringComparison.Ordinal))).ToList();
         string[] ProfilesOf(FwRule r) => r.Profiles.Length == 0 ? ["Domain", "Private", "Public"] : r.Profiles;
         foreach (var (port, service) in WatchedPorts)
         {

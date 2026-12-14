@@ -169,8 +169,48 @@ public static class Firewall
 
     public static SortedSet<int> ClosedDoors() => ClosedDoors(AllRules());
 
-    internal static SortedSet<int> ClosedDoors(IEnumerable<IReadOnlyDictionary<string, string>> rules) =>
-        new(rules.Select(Doors.ClosesPort).Where(p => p is not null).Select(p => p!.Value));
+    internal static SortedSet<int> ClosedDoors(IEnumerable<IReadOnlyDictionary<string, string>> rules)
+    {
+        var list = rules.ToList();
+        var set = new SortedSet<int>(list.Select(Doors.ClosesPort).Where(p => p is not null).Select(p => p!.Value));
+        if (list.Any(r => (r.GetValueOrDefault("Name") ?? "").StartsWith(RdpScope.RulePrefix + " ", StringComparison.Ordinal))) set.Add(RdpScope.Port);
+        return set;
+    }
+
+    public static void LimitRdp(IReadOnlyList<string> keep) => LimitRdp(keep, Netsh);
+
+    internal static void LimitRdp(IReadOnlyList<string> keep, Func<string, int> netsh)
+    {
+        RemoveRdpLimit(netsh);
+        var v4 = string.Join(",", RdpScope.BlockedV4(keep));
+        var added = new List<string>();
+        foreach (var proto in new[] { "TCP", "UDP" })
+        {
+            foreach (var (name, remote) in new[] { (RdpScope.RuleName(proto), v4), (RdpScope.RuleName(proto + "v6"), RdpScope.BlockedV6) })
+            {
+                var rc = netsh($"advfirewall firewall add rule name=\"{name}\" dir=in action=block protocol={proto} localport={RdpScope.Port} remoteip={remote} profile=any enable=yes description=\"{DoorRuleDescription}\"");
+                if (rc != 0)
+                {
+                    foreach (var n in added) netsh($"advfirewall firewall delete rule name=\"{n}\"");
+                    throw new IOException($"netsh could not add the rule that limits Remote Desktop ({proto}, exit {rc})");
+                }
+                added.Add(name);
+            }
+        }
+    }
+
+    private static readonly string[] RdpLimitProtocols = ["TCP", "UDP", "TCPv6", "UDPv6"];
+
+    internal static bool RemoveRdpLimit(Func<string, int> netsh)
+    {
+        var ok = true;
+        foreach (var proto in RdpLimitProtocols)
+        {
+            var name = RdpScope.RuleName(proto);
+            if (RuleExists(name)) ok &= netsh($"advfirewall firewall delete rule name=\"{name}\"") == 0;
+        }
+        return ok;
+    }
 
     public const string DoorRuleDescription = "Closed from the FreeEDR dashboard. Open it again in FreeEDR: Settings > Closed ports.";
 
@@ -202,7 +242,7 @@ public static class Firewall
     public static bool OpenDoor(int port)
     {
         if (!Doors.IsClosable(port)) return false;
-        var ok = true;
+        var ok = port != RdpScope.Port || RemoveRdpLimit(Netsh);
         foreach (var proto in new[] { "TCP", "UDP" })
         {
             var name = Doors.RuleName(port, proto);

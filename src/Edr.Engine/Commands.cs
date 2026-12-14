@@ -135,6 +135,25 @@ internal sealed class Commands(Context ctx, Wail2Ban w2b, Scanner scanner)
                           extra: new() { ["kind"] = "audit", ["port"] = port, ["action"] = cmd.Str("action"), ["user"] = user });
                 break;
             }
+            case "limit-rdp":
+            {
+                var keep = cmd["keep"] is JsonArray ka ? ka.Select(Ps.Str).Where(RdpScope.IsValidKeep).Take(RdpScope.MaxKeep).ToList() : [];
+                try
+                {
+                    if (!ctx.FirewallChange(() => { Firewall.LimitRdp(keep); return true; })) return NotDone("Windows Firewall did not limit Remote Desktop. The reason is in the engine log.");
+                }
+                catch (Exception e) when (e is IOException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    ctx.Log.Warn($"Firewall: limiting Remote Desktop failed: {e.Message}");
+                    return NotDone($"Windows Firewall did not limit Remote Desktop: {e.Message}");
+                }
+                var kept = keep.Count > 0 ? string.Join(", ", keep) : "none";
+                ctx.Audit("LIMIT-RDP", "port 3389", user, $"[KEEP: {kept}]", $"Forensic Audit: Remote Desktop limited to the local network and {kept} by '{user}'");
+                ctx.Event("system", "Info", "Remote Desktop limited to your own network",
+                          detail: $"A Windows Firewall rule now blocks port 3389 from the internet. Still allowed: your local network{(keep.Count > 0 ? $" and {kept}" : "")}. Undo it in Settings > Closed ports.",
+                          extra: new() { ["kind"] = "audit", ["port"] = RdpScope.Port, ["action"] = "limit-rdp", ["user"] = user });
+                break;
+            }
             case "exclude":
                 Exclude(cmd, user);
                 if (LastFailed) return false;

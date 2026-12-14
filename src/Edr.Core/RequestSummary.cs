@@ -81,7 +81,8 @@ public static class RequestSummary
                 lines.Add($"Untrust the app \"{Clean(name)}\" ({g.Count()} trusts)");
                 foreach (var x in g) done.Add(x.Op);
             }
-        foreach (var o in ops) if (!done.Contains(o)) lines.Add(Line(o, lookup));
+        var builtIn = ops.Where(o => o.Str("profile").Length > 0 && Profiles.Get(o.Str("profile")) is { } bp && Profiles.Ops(bp).Select(Canonical).Contains(Canonical(o), StringComparer.Ordinal)).ToHashSet(ReferenceEqualityComparer.Instance);
+        foreach (var o in ops.Where(o => !done.Contains(o)).OrderBy(o => builtIn.Contains(o))) lines.Add(Line(o, lookup));
         return lines;
     }
 
@@ -100,9 +101,10 @@ public static class RequestSummary
             "update-tool" => $"Download and install a newer {Clean(c.Str("name"))} (only a release signed by its publisher is installed)",
             "exclude" => $"Trust ({Clean(blade)}): {Fields(c)}",
             "unexclude" => lookup?.FindAllow?.Invoke(c.Str("id")) is { } e ? $"Untrust ({Clean(e.Str("blade"))}): {Fields(e)}" : $"Untrust {Clean(c.Str("id"))} (not found)",
-            "block" => $"Flag as threat ({Clean(blade)}): {Fields(c)}",
-            "unblock" => lookup?.FindVerdict?.Invoke(c.Str("id")) is { } v ? $"Unflag ({Clean(v.Str("blade"))}): {Fields(v)}" : $"Unflag {Clean(c.Str("id"))} (not found)",
-            "unban" => $"Unban {Clean(c.Str("ip"))}",
+            "block" => $"Block ({Clean(blade)}): {Fields(c)}",
+            "unblock" => lookup?.FindVerdict?.Invoke(c.Str("id")) is { } v ? $"Unblock ({Clean(v.Str("blade"))}): {Fields(v)}" : $"Unblock {Clean(c.Str("id"))} (not found)",
+            "unban" => $"Unblock {Clean(c.Str("ip"))}",
+            "limit-rdp" => $"Limit Remote Desktop (port 3389) in Windows Firewall: only your own network{(c["keep"] is System.Text.Json.Nodes.JsonArray k && k.Count > 0 ? " and " + Clean(string.Join(", ", k.Select(Ps.Str))) : "")} can connect",
             "close-door" => $"Close port {c.Int("port")} ({Clean(Doors.ServiceOf(c.Int("port")))}) in Windows Firewall on every network: other computers can no longer connect to it",
             "open-door" => $"Open port {c.Int("port")} ({Clean(Doors.ServiceOf(c.Int("port")))}) again: remove FreeEDR's Windows Firewall rule that closes it",
             UpdateStage.Action => $"Install FreeEDR {Clean(c.Str("tag"))} ({Clean(c.Str("asset"))}, SHA256 {Clean(c.Str("sha256"))}): it is copied to an administrator-only folder and checked again before Setup starts",

@@ -28,12 +28,15 @@ public sealed class AllowedPage : UserControl
         _list = new ListPage(c, "Trusted", "Everything FreeEDR no longer reports. Untrust to see it again.",
         [
             new("Apps", () => [], "", TrustedApps),
-            new("Your trusts", () => Sections(2, "malware", "edr", "sigma", "wail2ban"), "Nothing trusted. Press \"Trust\" on an alert to stop it coming back."),
-            new("Flagged", () => Sections(1, "malware", "edr", "sigma"), "Nothing flagged."),
-            new("Hidden", () => Sections(2, "cve").Concat(Sections(2, "apps")), "Nothing hidden."),
+            new("Your trusts", () => Sections(2, "malware", "edr", "sigma", "wail2ban").OrderBy(AllowHits.GroupOf, StringComparer.OrdinalIgnoreCase).ThenByDescending(r => r.Time, Ps.Order), "Nothing trusted. Press \"Trust\" on an alert to stop it coming back."),
+            new("Blocked", () => Sections(1, "malware", "edr", "sigma"), "Nothing blocked."),
+            new("Dismissed", () => Sections(2, "cve").Concat(Sections(2, "apps")), "Nothing dismissed."),
         ]);
         Content = _list;
     }
+
+    private List<Row> UnusedTrusts() =>
+        Sections(2, "malware", "edr", "sigma", "wail2ban").Where(r => AllowHits.IsUnused(_c.State.Inputs.Status, r, DateTime.Now)).ToList();
 
     private IEnumerable<Row> Sections(int list, params string[] keys) =>
         _c.State.Model is { } m ? keys.SelectMany(k => m.Sec[k].Rows[list]).OrderByDescending(r => r.Time, Ps.Order) : [];
@@ -97,7 +100,14 @@ public sealed class AllowedPage : UserControl
         PendingChanged?.Invoke();
     }
 
-    public void Refresh() => _list.Refresh();
+    public void Refresh()
+    {
+        var unused = UnusedTrusts();
+        _list.SetHeaderExtra(unused.Count == 0 ? null
+            : Ui.Btn($"Untrust {Ui.Plural(unused.Count, "trust")} unused for {AllowHits.UnusedDays} days...", "small", () => _c.Run(new TrayAction(ActionKind.RemoveAllow, ""), UnusedTrusts()).Observe(),
+                tip: "Trusts that hid nothing for a month. Fewer trusts = fewer blind spots."));
+        _list.Refresh();
+    }
 }
 
 public static class ToolPanel

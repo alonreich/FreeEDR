@@ -78,9 +78,9 @@ public partial class MainWindow : Window
         return new ListPage(_c, t.Name, t.What,
         [
             new("Open", () => OpenFirst(Rows(sec, 0)), $"Nothing open. {t.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("Ignored", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
+            new("Dismissed", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows(sec, 2), "Nothing trusted."),
-            new("Flagged", () => Rows(sec, 1), "Nothing flagged."),
+            new("Blocked", () => Rows(sec, 1), "Nothing blocked."),
         ]);
     }
 
@@ -153,9 +153,9 @@ public partial class MainWindow : Window
         _lists["intrusion"] = new ListPage(c, intrusion.Name, intrusion.What,
         [
             new("Open", () => OpenFirst(Rows("wail2ban", 0)), $"Nothing open. {intrusion.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("Ignored", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
+            new("Dismissed", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows("wail2ban", 2).Concat(VpnRows()), "Nothing trusted."),
-            new("Banned", () => Rows("wail2ban", 1), "Nothing banned."),
+            new("Blocked", () => Rows("wail2ban", 1), "Nothing blocked."),
         ], Directions, viewOf: DirectionOf);
         _lists["intrusion"].ViewChanged += () => { if (_page == "intrusion") RefreshPage(); };
         var upd = Catalog.Modules.First(t => t.Key == "updates");
@@ -165,15 +165,15 @@ public partial class MainWindow : Window
             new("App updates", () => Rows("apps", 0), "All apps are up to date (checked with winget). Use \"Check apps\" to look again.", Counted: true,
                 EmptyNow: () => AppsEmptyText(c.Winget)),
             new("Updated", () => Rows("cve", 1).Concat(Rows("apps", 1)), "Nothing updated yet."),
-            new("Hidden", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing hidden."),
+            new("Dismissed", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing dismissed."),
             new("Tools", () => [], "", () => ToolPanel.Build(c)),
         ]);
         _activity = new ListPage(c, "All", "Every alert in one place.",
         [
             new("Open", () => OpenFirst(Merge(0, "malware", "edr", "sigma", "wail2ban")), "Nothing open. FreeEDR keeps watching.", CountIf: r => r.NeedsYou),
-            new("Ignored", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
+            new("Dismissed", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Merge(2, "malware", "edr", "sigma", "wail2ban").Concat(VpnRows()), "Nothing trusted."),
-            new("Flagged", () => Merge(1, "malware", "edr", "sigma", "wail2ban"), "Nothing flagged or banned."),
+            new("Blocked", () => Merge(1, "malware", "edr", "sigma", "wail2ban"), "Nothing blocked."),
             new("Messages", () => c.State.Model?.Messages ?? [], "No messages."),
         ], [("malware", "Malware"), ("edr", "Running programs"), ("sigma", "Windows log check"), ("wail2ban", "Network & sign-ins"), ("cve", "Updates")], showTags: true);
         _allowed = new AllowedPage(c);

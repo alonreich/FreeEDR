@@ -43,6 +43,7 @@ public sealed class Controller
         Views.RowItem.CveFailure = CveFailureOf;
         Views.RowItem.LocationOf = Locations.Get;
         Views.RowItem.OwnerOf = ip => State.Inputs.OwnerOf(ip);
+        Views.RowItem.UseOf = r => AllowHits.UseText(State.Inputs.Status, r, DateTime.Now);
         Commands.Slow = () => Say("Still waiting for the administrator step: its confirmation window may still be open, or a download is still running. " +
                                   "FreeEDR tells you the result when it finishes.");
     }
@@ -162,6 +163,30 @@ public sealed class Controller
         Refresh();
     }
 
+    public List<string> RdpKeep()
+    {
+        var ev = State.Inputs.Events;
+        var nets = ev.Where(e => Ps.Eq(e.S("blade"), "wail2ban") && Ps.Eq(e.S("kind"), "login") && State.Inputs.Reviewed.Contains(e.S("id"))).Select(e => SignInRules.NetworkOf(e.S("ip")));
+        var gateways = ev.Where(e => Ps.Eq(e.S("blade"), "network") && Ps.Eq(e.S("kind"), "vpn") && e.S("destIp").Length > 0).Select(e => e.S("destIp") + "/32");
+        return nets.Concat(gateways).Where(RdpScope.IsValidKeep).Distinct(StringComparer.OrdinalIgnoreCase).Take(RdpScope.MaxKeep).ToList();
+    }
+
+    public async Task LimitRdp(IReadOnlyList<Row> rows)
+    {
+        var keep = RdpKeep();
+        if (!await Dialogs.Confirm("Limit Remote Desktop to your own network?", RdpScope.WarningText(keep), "Limit it", "Keep it as it is",
+                note: "Not sure? Keep it and press Dismiss. Nothing changes until you confirm.")) return;
+        var r = await Commands.Admin(new() { ["action"] = "limit-rdp", ["keep"] = new System.Text.Json.Nodes.JsonArray(keep.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray()) });
+        if (r == CommandResult.Done)
+        {
+            State.SetReviewed(EventsOf(rows), true);
+            Say("Remote Desktop now only answers your own network.", false, "Undo", () => OpenDoor(RdpScope.Port).Observe());
+        }
+        else Say(Commands.Explain(r), true);
+        DoorsChanged?.Invoke();
+        Refresh();
+    }
+
     public static List<Rec> EventsOf(IEnumerable<Row> rows) =>
         rows.SelectMany(r => (r.Group.Count > 0 ? r.Group : r.Ev is { } e && e.T("id") ? [e] : []).Concat(r.Related)).ToList();
 
@@ -260,7 +285,7 @@ public sealed class Controller
                 var evs = EventsOf(same);
                 foreach (var e in evs) Insights.CountReview(e);
                 State.SetReviewed(evs, true);
-                Say(a.Kind == ActionKind.ItWasMe ? "Thanks - marked as yours." : "Ignored. It comes back if it happens again.", false, "Undo", () =>
+                Say(a.Kind == ActionKind.ItWasMe ? "Thanks - marked as yours." : "Dismissed. It comes back if it happens again.", false, "Undo", () =>
                 {
                     foreach (var e in evs) Insights.UncountReview(e);
                     State.SetReviewed(evs, false);
@@ -299,6 +324,7 @@ public sealed class Controller
                 break;
             case ActionKind.AboutApp: await AboutApp(rows[0]); break;
             case ActionKind.CloseDoor: await CloseDoor(int.TryParse(a.Arg, out var cp) ? cp : 0, same); break;
+            case ActionKind.LimitRdp: await LimitRdp(same); break;
             case ActionKind.OpenDoor: await OpenDoor(int.TryParse(a.Arg, out var op) ? op : 0); break;
             case ActionKind.RemoveRiskyAllows:
             {
@@ -466,12 +492,12 @@ public sealed class Controller
         var blocks = State.Config.Wail2Ban.Block;
         var q = sec switch
         {
-            "sigma" => $"Flag as threat:\n{names}\n\nIt moves to Flagged. This happened in the past, so there is nothing to stop.",
+            "sigma" => $"Block:\n{names}\n\nIt moves to Blocked. This happened in the past, so there is nothing to stop.",
             "wail2ban" => blocks ? $"Ban:\n{names}\n\nBlocked in Windows Firewall until you unban it."
                                  : $"Ban:\n{names}\n\nReport-only mode is on: recorded now, blocked once you turn blocking on.",
-            _ => $"Flag as threat:\n{names}\n\nIt moves to Flagged. FreeEDR does not stop it; use \"Scan with Microsoft Defender\" to remove it.",
+            _ => $"Block:\n{names}\n\nIt moves to Blocked. FreeEDR does not stop it; use \"Scan with Microsoft Defender\" to remove it.",
         };
-        var verb = sec == "wail2ban" ? "Ban IP" : "Flag as threat";
+        var verb = sec == "wail2ban" ? "Block IP" : "Block";
         if (await Send(ops, verb, q, verb, danger: sec == "wail2ban", doneText: NotYouText(rows, sec, blocks)))
             State.SetReviewed(EventsOf(rows), true);
     }
@@ -528,14 +554,14 @@ public sealed class Controller
                 _ => "It is no longer reported.",
             },
             "sigma" => variant == "parent" ? $"Trust everything started by:\n{names}\n\nFor every Windows log rule." : $"Trust:\n{names}\n\nThis rule no longer reports it.",
-            "cve" => $"Hide:\n{names}\n\nNo longer listed as needing an update.",
+            "cve" => $"Dismiss:\n{names}\n\nNo longer listed as needing an update.",
             "wail2ban" => $"Trust:\n{names}\n\nNever banned; any ban is lifted.",
             _ => $"Trust:\n{names}",
         };
         var blade = rows[0].Ev?.S("blade") ?? "";
         if (Ps.Eq(blade, "network")) q = $"Trust:\n{names}\n\nConnections to it (and its sub-domains) are no longer reported.";
         if (Ps.Eq(blade, "clipboard")) q = $"Trust:\n{names}\n\nThis kind of copied text from this program is no longer reported.";
-        var yes = sec == "cve" ? "Hide" : "Trust";
+        var yes = sec == "cve" ? "Dismiss" : "Trust";
         if (await Send(ops, yes, q, yes)) foreach (var h in hist) State.RemoveHistory(h.S("id"));
     }
 
@@ -572,7 +598,7 @@ public sealed class Controller
         }
         if (ops.Count > 0)
         {
-            var what = rows[0].Kind == "excl" ? "Untrust" : rows[0].Kind is "ban" or "banhist" ? "Unban" : rows[0].Kind == "block" ? "Unflag" : "Show again";
+            var what = rows[0].Kind == "excl" ? "Untrust" : rows[0].Kind is "ban" or "banhist" ? "Unblock" : rows[0].Kind == "block" ? "Unblock" : "Show again";
             var yes = what;
             var also = networks.Count > 0
                 ? $"\n\nThis also untrusts the network{(networks.Count > 1 ? "s" : "")} {string.Join(", ", networks)}."
@@ -1273,6 +1299,8 @@ public sealed class Controller
         var guide = Path.Combine(State.Paths.DocsDir, "user", "USER_GUIDE.md");
         if (!Shell.OpenDocument(guide)) Say($"The user guide was not found: {guide}", true);
     }
+
+    public string SiemExport() => Attack.SiemLines(State.Inputs.Events.Where(e => e.S("blade") is not ("system" or "")).OrderBy(e => e.S("time"), Ps.Order));
 
     public string AuditCsv()
     {

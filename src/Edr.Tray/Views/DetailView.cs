@@ -60,7 +60,7 @@ public sealed class DetailView : Border
         {
             if (danger.Label.Length > 0) pills.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
             else if (sev.Length > 0 && !r.Muted && r.Kind is not ("event" or "fail")) pills.Children.Add(Ui.Pill(sev, Palette.ForSeverity(sev)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
-            if (r.Muted && r.Kind is "event" or "fail") pills.Children.Add(Ui.Pill("Ignored", Palette.Muted).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
+            if (r.Muted && r.Kind is "event" or "fail") pills.Children.Add(Ui.Pill("Dismissed", Palette.Muted).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
         }
         var title = rows.Count > 1 ? $"{rows.Count} items selected" : r.PlainTitle.Length > 0 ? r.PlainTitle : item.Title;
         if (plain is not null) root.Children.Add(plain);
@@ -77,6 +77,8 @@ public sealed class DetailView : Border
             header.Children.Add(tags.Also(x => x.Margin = new Thickness(0, 2, 0, 0)));
         }
         root.Children.Add(header);
+        if (rows.Count == 1 && e is not null && Story.Of(e) is { } story)
+            root.Children.Add(Section("\uE946", "What happened", StoryView(story)));
         if (rows.Count == 1 && e is not null && r.Kind is "event" or "defender" or "fail" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
             root.Children.Add(Section("\uE8B7", "Who started it", ChainView(lineage, e, _c.ParentNameOf(e))));
 
@@ -144,7 +146,7 @@ public sealed class DetailView : Border
     {
         if (r.Kind is not ("event" or "fail" or "defender")) return null;
         var danger = Verdicts.Danger(r);
-        var (glyph, label, color) = r.Muted ? ("\u2714", "Ignored", (IBrush)Palette.Muted)
+        var (glyph, label, color) = r.Muted ? ("\u2714", "Dismissed", (IBrush)Palette.Muted)
             : danger.Level == Verdicts.Act ? ("\u26D4", danger.Label, Palette.Danger)
             : danger.Level == Verdicts.Check ? ("\u26A0", danger.Label, Palette.Warn)
             : ("\u2139", danger.Label.Length > 0 ? danger.Label : "FYI", Palette.Info);
@@ -202,6 +204,15 @@ public sealed class DetailView : Border
         return list;
     }
 
+    public static Control StoryView(Story story)
+    {
+        Control Line(string key, string value) => Ui.Stack(1, Ui.T(key, "muted"),
+            new SelectableTextBlock { Text = value, FontSize = 12.5, Foreground = Palette.Text, TextWrapping = TextWrapping.Wrap });
+        var s = Ui.Stack(6, Line("Program", story.Actor), Line("Did", story.Action));
+        if (story.Target.Length > 0) s.Children.Add(Line("On", story.Target));
+        return s;
+    }
+
     private static Control Section(string icon, string title, Control body) =>
         Ui.Stack(6, Ui.Row(6, Ui.Icon(icon, 12, Palette.Muted), Ui.T(title.ToUpperInvariant(), "label")), body);
 
@@ -245,7 +256,7 @@ public sealed class DetailView : Border
                 Add("Matches", r.Group.Count > 0 ? $"{r.Group.Count} alert(s)" : null);
                 return l;
             case "block":
-                Add("Flag", r.Entry!.S("note")); Add("Program", r.Entry.S("image")); Add("Address", r.Entry.S("ip")); Add("Rule", r.Entry.S("title")); Add("Added", r.Entry.S("added"));
+                Add("Note", r.Entry!.S("note")); Add("Program", r.Entry.S("image")); Add("Address", r.Entry.S("ip")); Add("Rule", r.Entry.S("title")); Add("Added", r.Entry.S("added"));
                 return l;
             case "cve" or "hist":
             {
@@ -303,6 +314,8 @@ public sealed class DetailView : Border
         if (anc.Count > 0) Tech("And above", string.Join("  ›  ", anc));
         Tech(Ps.Eq(e.S("blade"), "realtime") ? "Command / detail" : "Detail", ModelBuilder.Short(e.S("detail"), 1200));
         Tech("SHA256", e.S("sha256"));
+        Tech("Rule name", e.T("rule") ? e.S("rule") : e.S("title"));
+        Tech("MITRE ATT&CK", Attack.Of(e)?.Text);
         Tech("Event time", e.S("eventTime"));
         Tech("Sigma rule ID", e.S("ruleId"));
         return l;

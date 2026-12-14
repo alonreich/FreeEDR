@@ -326,6 +326,13 @@ internal sealed class Wail2Ban(Context ctx)
         var user = r["TargetUserName"];
         var from = r["TargetDomainName"] is { Length: > 0 } c && c != "-" ? c : "unknown";
         ctx.Log.Audit($"Account {user} locked out (caller: {from})");
+        if (SignInRules.IsLocalCaller(from, Environment.MachineName))
+        {
+            ctx.Event("wail2ban", "Low", $"Account {user} was locked after wrong passwords typed at this PC",
+                      detail: $"Windows locked the account after repeated wrong passwords typed at this PC ({from}). Nothing came from the network.",
+                      extra: new() { ["kind"] = "lockout", ["user"] = user, ["caller"] = from, ["local"] = true });
+            return;
+        }
         ctx.Event("wail2ban", "High", $"Account {user} was locked after too many wrong passwords",
                   detail: $"Windows locked the account after repeated wrong passwords. Caller computer: {from}. If you did not mistype it yourself, someone is guessing this account's password.",
                   extra: new() { ["kind"] = "lockout", ["user"] = user, ["caller"] = from });
@@ -353,6 +360,12 @@ internal sealed class Wail2Ban(Context ctx)
         var logins = ctx.State.Seen(LoginSeenKey);
         logins.Add(LoginKey(ip, when.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)));
         ctx.State.SetSeen(LoginSeenKey, logins, 2000);
+        if (ctx.State.Seen(Scanner.VpnGatewaysKey) is var gw && (gw.Contains(ip) || gw.Contains(Ip.Normalize(ip) ?? ip)))
+        {
+            ctx.Event("wail2ban", "Low", $"Sign-in as {user} through your VPN ({ip})", proc, detail + " The address is a VPN gateway this PC uses.",
+                      new() { ["ip"] = ip, ["kind"] = "login", ["user"] = user, ["logonType"] = logonType, ["viaVpn"] = true });
+            return;
+        }
         ctx.Event("wail2ban", "High", $"Successful login as {user} from {ip} (public internet)", proc, detail,
                   new() { ["ip"] = ip, ["kind"] = "login", ["user"] = user, ["logonType"] = logonType });
     }

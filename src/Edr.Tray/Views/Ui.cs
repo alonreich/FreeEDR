@@ -275,7 +275,7 @@ public sealed class RowItem(Row row)
         "cve" => Row.Entry?.I("holes") > 1
             ? $"{Row.Entry.S("package")} {Row.Entry.S("version")}: {Row.Entry.I("holes")} security problems"
             : $"{Row.Entry?.S("package")} {Row.Entry?.S("version")}: security problem {Row.Entry?.S("cve")}",
-        "hist" => Row.Entry?.T("cve") == true ? $"{Row.Entry.S("cve")} in {Row.Entry.S("package")}" : Row.Entry?.S("name") ?? "",
+        "hist" => Row.Entry?.T("cve") == true ? $"{Row.Entry.S("cve")} in {Row.Entry.S("package")}" : Row.Entry is { } he ? ModelBuilder.AppName(he) : "",
         "app" => Row.Entry?.S("process") ?? "",
         "hidden" => Row.EntryId ?? "",
         "vpn" => $"{(Row.Ev?.S("vpnKind") is { Length: > 0 } vk ? vk : "VPN")} gateway {Row.Ev?.S("destIp")}" + (Row.Ev?.S("owner") is { Length: > 0 } ow ? $"  ({ow})" : ""),
@@ -287,6 +287,7 @@ public sealed class RowItem(Row row)
     public static Func<Row, string?>? CveFailure { get; set; }
     public static Func<Row, ItemLocation?>? LocationOf { get; set; }
     public static Func<string, string>? OwnerOf { get; set; }
+    public static Func<Row, string>? UseOf { get; set; }
 
     public string Location => LocationOf?.Invoke(Row)?.Text ?? "";
 
@@ -301,7 +302,11 @@ public sealed class RowItem(Row row)
             var e = Row.Ev;
             switch (Row.Kind)
             {
-                case "excl": return Row.Risk.Length > 0 ? $"⚠ Risky: {AllowRisk.Short(Row.Risk)}  ·  {ModelBuilder.ExclType(Row.ExclList, Row.Entry!)}" : ModelBuilder.ExclType(Row.ExclList, Row.Entry!);
+                case "excl":
+                {
+                    var type = Row.Risk.Length > 0 ? $"⚠ Risky: {AllowRisk.Short(Row.Risk)}  ·  {ModelBuilder.ExclType(Row.ExclList, Row.Entry!)}" : ModelBuilder.ExclType(Row.ExclList, Row.Entry!);
+                    return string.Join("  ·  ", new[] { AllowHits.GroupOf(Row), type, UseOf?.Invoke(Row) ?? "" }.Where(x => x.Length > 0).Distinct());
+                }
                 case "vpn": return string.Join("  ·  ", new[] { e?.T("localIp") == true ? $"this PC's tunnel address {e.S("localIp")}" : "", NetIdentity.CleanAdapter(e?.S("adapter") ?? "") is { Length: > 0 } ad ? $"adapter {ad}" : "", "trusted" }.Where(x => x.Length > 0));
                 case "builtin": return "Built into the Sysmon configuration";
                 case "block": return Row.Entry?.S("note") ?? "";
@@ -319,7 +324,7 @@ public sealed class RowItem(Row row)
                     var line = $"{Row.Entry?.S("version")}  ->  {Row.Entry?.S("latest")}   ({Row.Entry?.S("appId")})";
                     return AppFailure?.Invoke(Row) is { } f ? $"{line}  ·  Last update failed {Ui.When(f.When)}: {f.Outcome.Why}" : line;
                 }
-                case "hidden": return "Hidden";
+                case "hidden": return "Dismissed";
                 case "sys": return Row.Cols.ElementAtOrDefault(2) ?? "";
             }
             if (e is null) return "";
@@ -329,18 +334,24 @@ public sealed class RowItem(Row row)
             else if (Ps.Eq(e.S("blade"), "network"))
                 s = string.Join("  ·  ", new[] { e.T("destHost") ? e.S("destHost") : e.S("destIp"), e.S("owner"), e.T("process") ? Ps.Leaf(e.S("process")) : "", e.S("list") }.Where(x => x.Length > 0));
             else if (Ps.Eq(e.S("blade"), "clipboard")) s = $"{(e.T("process") ? Ps.Leaf(e.S("process")) : "unknown program")}  ·  {ModelBuilder.Short(e.S("excerpt"), 90)}";
-            else
-            {
-                var chain = ActionBuilder.Lineage(e).Select(x => Ps.Leaf(x.Path)).ToList();
-                if (chain.Count > 5) chain = [chain[0], "…", .. chain[^3..]];
-                s = string.Join("  ›  ", chain);
-            }
+            else s = Story.Of(e)?.Line ?? Chain;
             return string.Join("  ·  ", new[] { s, SeenBy }.Where(x => x.Length > 0));
         }
     }
 
+    public string Chain
+    {
+        get
+        {
+            if (Row.Ev is not { } e) return "";
+            var chain = ActionBuilder.Lineage(e).Select(x => Ps.Leaf(x.Path)).ToList();
+            if (chain.Count > 5) chain = [chain[0], "…", .. chain[^3..]];
+            return string.Join("  ›  ", chain);
+        }
+    }
+
     public string SpokenName =>
-        string.Join(", ", new[] { Verdicts.Danger(Row).Label, Row.Muted && Row.Kind is "event" or "fail" ? "Ignored" : "", Title, Subtitle, Ui.When(Time) }
+        string.Join(", ", new[] { Verdicts.Danger(Row).Label, Row.Muted && Row.Kind is "event" or "fail" ? "Dismissed" : "", Title, Subtitle, Ui.When(Time) }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
     public string Verdict => Row.Muted ? "" : Row.Verdict;
@@ -409,7 +420,7 @@ public sealed class RowView : Border
         _bar.Background = danger.Level.Length > 0 ? Palette.ForDanger(danger.Level) : sev.Length > 0 ? Palette.ForSeverity(sev) : Palette.Line;
         _badges.Children.Clear();
         if (danger.Label.Length > 0) _badges.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)));
-        if (it.Row.Muted && it.Row.Kind is "event" or "fail") _badges.Children.Add(Ui.Pill("Ignored", Palette.Muted));
+        if (it.Row.Muted && it.Row.Kind is "event" or "fail") _badges.Children.Add(Ui.Pill("Dismissed", Palette.Muted));
         if (it.Row.Kind == "excl" && it.Row.Entry?.T("profile") == true) _badges.Children.Add(Ui.Pill("Trusted app", Palette.Ok));
         if (it.Row.Kind == "excl" && it.Row.Risk.Length > 0) _badges.Children.Add(Ui.Pill("Risky", Palette.Danger));
         if (it.Row.Kind == "vpn") _badges.Children.Add(Ui.Pill("VPN", Palette.Ok));

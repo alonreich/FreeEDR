@@ -201,11 +201,11 @@ public sealed class HomePage : UserControl
         {
             var w2b = Ps.Eq(e.S("blade"), "wail2ban");
             btns.Children.Add(Ui.Btn("Yes, it was me", "ok small", () => _c.Run(new TrayAction(ActionKind.ItWasMe, ""), rows).Observe()).Also(b => AutomationProperties.SetName(b, $"Yes, it was me: {item.Title}")));
-            btns.Children.Add(Ui.Btn(w2b ? "No - ban this IP" : "No, it wasn't me", "danger small", () => _c.Run(new TrayAction(ActionKind.Flag, ""), rows).Observe())
-                .Also(b => AutomationProperties.SetName(b, $"{(w2b ? "No, ban this IP" : "No, it wasn't me")}: {item.Title}")));
+            btns.Children.Add(Ui.Btn(w2b ? "No - block this IP" : "No, it wasn't me", "danger small", () => _c.Run(new TrayAction(ActionKind.Flag, ""), rows).Observe())
+                .Also(b => AutomationProperties.SetName(b, $"{(w2b ? "No, block this IP" : "No, it wasn't me")}: {item.Title}")));
         }
-        else btns.Children.Add(Ui.Btn("Ignore", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), rows).Observe(), tip: "Hide it. It comes back if it happens again.")
-            .Also(b => AutomationProperties.SetName(b, $"Ignore: {item.Title}")));
+        else btns.Children.Add(Ui.Btn("Dismiss", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), rows).Observe(), tip: "Hide it. It comes back if it happens again.")
+            .Also(b => AutomationProperties.SetName(b, $"Dismiss: {item.Title}")));
         if (!r.Pinned) btns.Children.Add(Ui.Btn("Help me decide", "small", () => _c.Run(new TrayAction(ActionKind.ExplainForDummies, ""), rows).Observe(), icon: "",
             tip: ExplainPrompt.ButtonTip(ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name)).Also(b => AutomationProperties.SetName(b, $"Help me decide: {item.Title}")));
         btns.Children.Add(Ui.Btn("Full incident", "small", () => _c.IncidentRequested?.Invoke(r), icon: "").Also(b => AutomationProperties.SetName(b, $"Full incident: {item.Title}")));
@@ -349,9 +349,22 @@ public sealed class HomePage : UserControl
         var rows = new[] { "malware", "edr", "sigma" }.SelectMany(k => m.Sec[k].Rows[0])
             .Where(r => r.Kind == "event" && r.Ev is not null && (_c.Insights.ShouldSuggest(r.Ev) || (!r.Muted && !r.Pinned && r.Group.Count >= Insights.NoisyAfter && !_c.Insights.IsDismissed(r.Ev))))
             .OrderByDescending(r => r.Group.Count).Take(3).ToList();
-        if (rows.Count == 0) return null;
+        var folders = ActionBuilder.CodeFolders(new[] { "edr", "sigma" }.SelectMany(k => m.Sec[k].Rows[0]).Where(r => r.Kind == "event" && !r.Pinned))
+            .Where(f => !_c.Insights.IsDismissed(CodeFolderKey(f.Folder))).Take(1).ToList();
+        if (rows.Count == 0 && folders.Count == 0) return null;
         var list = Ui.Stack(10, Ui.Row(10, Ui.Icon("", 18, Palette.Accent), Ui.T("Suggestions", "h3")),
             Ui.T("These keep coming back. Normal on this PC? Trust them so they stop.", "sub"));
+        foreach (var f in folders)
+        {
+            var trust = Ui.Btn("Trust this folder", "primary small", () => _c.Run(new TrayAction(ActionKind.TrustFolder, "", Arg: f.Folder), [f.Rows[0]]).Observe());
+            var keep = Ui.Btn("Keep showing", "ghost small", () => { _c.Insights.Dismiss(CodeFolderKey(f.Folder)); Refresh(); });
+            var line = new DockPanel();
+            var btns = Ui.Row(6, trust, keep);
+            DockPanel.SetDock(btns, Dock.Right);
+            line.Children.Add(btns);
+            line.Children.Add(Ui.Stack(1, Ui.T($"Your code folder: {f.Folder}", "h3"), Ui.T(CodeFolderText(f), "muted")));
+            list.Children.Add(line);
+        }
         foreach (var r in rows)
         {
             var allow = Ui.Btn("Trust", "primary small", () => _c.Run(new TrayAction(ActionKind.Allow, ""), [r]).Observe());
@@ -365,6 +378,11 @@ public sealed class HomePage : UserControl
         }
         return Ui.Card(list);
     }
+
+    public static string CodeFolderKey(string folder) => $"codefolder|{folder}";
+
+    public static string CodeFolderText(ActionBuilder.CodeFolder f) =>
+        $"{f.Rows.Count} alerts come from programs you build here" + (f.Projects.Count > 0 ? $" ({string.Join(", ", f.Projects.Take(4))}{(f.Projects.Count > 4 ? ", ..." : "")})" : "") + ". Malware checks and Defender still run.";
 
     private Control Weekly()
     {

@@ -8,7 +8,7 @@ public enum ActionKind
     BackToDetected, MoveToAllowed, AllowInDefender, OpenWindowsSecurity, BanIp, RemoveAllow, UpdateCve, ReadAdvisory, IgnoreCve, UpdateApp,
     UpdateAllApps, HideApp, ShowApp, UpdateAgain, UpdateTool, OpenUrl, ScanWithDefender, VirusTotal, CheckIpReputation, OpenLocation, CopyDetails, ExplainForDummies,
     TrustFolder, OpenIncident, Uninstall, UpdateAppAdmin, InstallAppFresh, OpenAppDownload, AllowProgram, AllowRoot, OpenFolder, AboutApp,
-    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust, SkipAutoUpdate, AutoUpdateAgain,
+    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust, SkipAutoUpdate, AutoUpdateAgain, LimitRdp,
 }
 
 public sealed record TrayAction(ActionKind Kind, string Label, bool Primary = false, bool Enabled = true, string? Arg = null, string Style = "");
@@ -20,7 +20,7 @@ public static class ActionBuilder
         ActionKind.Flag, ActionKind.Allow, ActionKind.AllowRule, ActionKind.AllowParent, ActionKind.AllowSigner, ActionKind.AllowParentEverywhere,
         ActionKind.AllowSubnet, ActionKind.TrustApp, ActionKind.BackToDetected, ActionKind.MoveToAllowed, ActionKind.AllowInDefender, ActionKind.BanIp,
         ActionKind.RemoveAllow, ActionKind.IgnoreCve, ActionKind.TrustFolder, ActionKind.UpdateTool, ActionKind.AllowProgram, ActionKind.AllowRoot,
-        ActionKind.RemoveRiskyAllows, ActionKind.CloseDoor, ActionKind.OpenDoor, ActionKind.RestoreAndTrust,
+        ActionKind.RemoveRiskyAllows, ActionKind.CloseDoor, ActionKind.OpenDoor, ActionKind.RestoreAndTrust, ActionKind.LimitRdp,
     ];
 
     public static readonly HashSet<ActionKind> BroadAllows =
@@ -71,6 +71,7 @@ public static class ActionBuilder
         void Take(TrayAction? a) { if (a is not null && main.Count < 3 && !main.Contains(a)) main.Add(a); }
         Take(First(ActionKind.RestoreAndTrust));
         if (First(ActionKind.ItWasMe) is { } me) { Take(me); Take(First(ActionKind.Flag)); }
+        else if (First(ActionKind.LimitRdp) is { } limit) { Take(limit); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(First(ActionKind.CloseDoor)); }
         else if (First(ActionKind.CloseDoor) is { } close) { Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(close); }
         else if (First(ActionKind.TrustApp) is { } app) { Take(app); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); }
         else if (First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed) is { } ignore) { Take(ignore); Take(First(ActionKind.Allow)); }
@@ -96,7 +97,8 @@ public static class ActionBuilder
         switch (r.Kind)
         {
             case "event" when e is not null && Ps.Eq(e.S("blade"), "exposure"):
-                acts.Add(r.Muted ? new(ActionKind.MarkUnreviewed, "Show again") : new(ActionKind.MarkReviewed, "Ignore", Primary: true, Style: "ok"));
+                if (n == 1 && e.I("port") == RdpScope.Port) acts.Add(new(ActionKind.LimitRdp, "Limit to my network/VPN...", Primary: true, Style: "ok"));
+                acts.Add(r.Muted ? new(ActionKind.MarkUnreviewed, "Show again") : new(ActionKind.MarkReviewed, "Dismiss", Primary: true, Style: "ok"));
                 if (n == 1 && Doors.IsClosable(e.I("port")))
                     acts.Add(new(ActionKind.CloseDoor, $"Close port {e.I("port")}...", Primary: true, Arg: e.I("port").ToString(System.Globalization.CultureInfo.InvariantCulture), Style: "danger"));
                 break;
@@ -117,7 +119,7 @@ public static class ActionBuilder
                 if (r.Pinned)
                 {
                     acts.Add(new(ActionKind.ItWasMe, $"Yes, it was me{sfx}", Primary: true, Style: "ok"));
-                    acts.Add(new(ActionKind.Flag, r.Sec == "wail2ban" ? $"No - ban this IP{sfx}" : $"No, it wasn't me{sfx}", Primary: true, Style: "danger"));
+                    acts.Add(new(ActionKind.Flag, r.Sec == "wail2ban" ? $"No - block this IP{sfx}" : $"No, it wasn't me{sfx}", Primary: true, Style: "danger"));
                 }
                 else acts.Add(new(ActionKind.Flag, info.Block + sfx, Primary: true, Style: r.Sec == "wail2ban" ? "danger" : ""));
                 var par = e is null ? "" : ParentOf(e);
@@ -155,7 +157,7 @@ public static class ActionBuilder
                 break;
             }
             case "block":
-                acts.Add(new(ActionKind.BackToDetected, $"Unflag{sfx}", Primary: true));
+                acts.Add(new(ActionKind.BackToDetected, $"Unblock{sfx}", Primary: true));
                 acts.Add(new(ActionKind.MoveToAllowed, $"Trust{sfx}"));
                 break;
             case "defender":
@@ -163,9 +165,9 @@ public static class ActionBuilder
                 acts.Add(new(ActionKind.OpenWindowsSecurity, "Open Windows Security", Primary: !CanTrustInDefender(e)));
                 break;
             case "ban" or "banhist":
-                if (r.Entry is null) acts.Add(new(ActionKind.BanIp, $"Ban permanently{sfx}", Primary: true, Style: "danger"));
+                if (r.Entry is null) acts.Add(new(ActionKind.BanIp, $"Block permanently{sfx}", Primary: true, Style: "danger"));
                 acts.Add(new(ActionKind.MoveToAllowed, $"Trust IP{sfx}"));
-                acts.Add(new(ActionKind.BackToDetected, $"Unban{sfx}"));
+                acts.Add(new(ActionKind.BackToDetected, $"Unblock{sfx}"));
                 break;
             case "excl":
                 acts.Add(new(ActionKind.RemoveAllow, $"Untrust{sfx}", Primary: true));
@@ -176,7 +178,7 @@ public static class ActionBuilder
             case "cve":
                 acts.Add(same.All(ownCve) ? new(ActionKind.UpdateCve, $"Update now{sfx}", Primary: true) : new(ActionKind.UpdateCve, "Belongs to another account", Enabled: false));
                 if (n == 1 && r.Entry is not null) acts.Add(new(ActionKind.ReadAdvisory, "Read the advisory", Arg: AdvisoryUrl(r.Entry)));
-                acts.Add(new(ActionKind.IgnoreCve, $"Hide{sfx}"));
+                acts.Add(new(ActionKind.IgnoreCve, $"Dismiss{sfx}"));
                 if (n == 1 && r.Entry is { } cv && cv.S("package").Length > 0)
                     acts.Add(Uninstaller.PipBlocked(cv.S("package")) is { } why
                         ? new(ActionKind.Uninstall, $"Uninstall {Short(cv.S("package"), 40)} ({why})", Enabled: false)
@@ -187,7 +189,7 @@ public static class ActionBuilder
                 if (r.Sec == "cve") acts.Add(same.All(ownCve) ? new(ActionKind.UpdateAgain, $"Update again{sfx}") : new(ActionKind.UpdateAgain, "Belongs to another account", Enabled: false));
                 else acts.Add(new(ActionKind.UpdateAgain, $"Update again{sfx}"));
                 acts.Add(new(ActionKind.BackToDetected, $"Show again{sfx}"));
-                acts.Add(new(ActionKind.MoveToAllowed, $"Hide{sfx}"));
+                acts.Add(new(ActionKind.MoveToAllowed, $"Dismiss{sfx}"));
                 break;
             case "app":
             {
@@ -198,7 +200,7 @@ public static class ActionBuilder
                 var fixFirst = fix is WingetFix.AsAdmin or WingetFix.Reinstall or WingetFix.Manual;
                 acts.Add(new(ActionKind.UpdateApp, fixFirst ? $"Try the normal update again{sfx}" : $"Update now{sfx}", Primary: !fixFirst));
                 acts.Add(new(ActionKind.UpdateAllApps, "Update all apps"));
-                acts.Add(new(ActionKind.HideApp, $"Hide{sfx}"));
+                acts.Add(new(ActionKind.HideApp, $"Dismiss{sfx}"));
                 if (n == 1 && r.Entry is { } app && app.S("process").Length > 0)
                     acts.Add(new(ActionKind.Uninstall, $"Uninstall {Short(app.S("process"), 40)}...", Primary: fix == WingetFix.Reinstall));
                 break;
@@ -247,7 +249,7 @@ public static class ActionBuilder
         void AddReviewed()
         {
             var events = same.SelectMany(x => x.Group.Count > 0 ? x.Group : x.Ev is not null ? [x.Ev] : []).ToList();
-            acts.Add(events.Any(x => !isReviewed(x)) ? new(ActionKind.MarkReviewed, $"Ignore{sfx}") : new(ActionKind.MarkUnreviewed, $"Show again{sfx}"));
+            acts.Add(events.Any(x => !isReviewed(x)) ? new(ActionKind.MarkReviewed, $"Dismiss{sfx}") : new(ActionKind.MarkUnreviewed, $"Show again{sfx}"));
         }
     }
 
@@ -265,6 +267,39 @@ public static class ActionBuilder
         catch (Exception e) when (e is ArgumentException or IOException) { return false; }
     };
 
+    internal static Func<string, bool> IsProjectFolder { get; set; } = dir =>
+    {
+        try
+        {
+            if (Directory.Exists(Path.Combine(dir, ".git"))) return true;
+            return Directory.EnumerateFiles(dir, "*.sln*").Any() || Directory.EnumerateDirectories(dir).Take(200).Count(d => Directory.Exists(Path.Combine(d, ".git"))) >= 2;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
+    };
+
+    public sealed record CodeFolder(string Folder, IReadOnlyList<string> Projects, IReadOnlyList<Row> Rows);
+
+    public static IReadOnlyList<CodeFolder> CodeFolders(IEnumerable<Row> rows)
+    {
+        var map = new Dictionary<string, (HashSet<string> Projects, List<Row> Rows)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in rows)
+        {
+            if (r.Ev is not { } e || r.Muted) continue;
+            var paths = Lineage(e).Select(l => l.Path).Reverse();
+            foreach (var p in paths)
+            {
+                if (DevFolderOf(p) is not { } dev) continue;
+                if (!map.TryGetValue(dev, out var g)) map[dev] = g = (new(StringComparer.OrdinalIgnoreCase), []);
+                g.Rows.Add(r);
+                var rest = p[dev.Length..].Split('\\', StringSplitOptions.RemoveEmptyEntries);
+                if (rest.Length > 1) g.Projects.Add(rest[0]);
+                break;
+            }
+        }
+        return map.Where(kv => kv.Value.Rows.Count >= 2).OrderByDescending(kv => kv.Value.Rows.Count)
+            .Select(kv => new CodeFolder(kv.Key, kv.Value.Projects.Order(StringComparer.OrdinalIgnoreCase).ToList(), kv.Value.Rows)).ToList();
+    }
+
     public static string? DevFolderOf(string path)
     {
         if (string.IsNullOrWhiteSpace(path) || !Ps.Rx(@"^[A-Za-z]:\\[^\\]+\\").IsMatch(path)) return null;
@@ -277,12 +312,12 @@ public static class ActionBuilder
         var pr = EdrPaths.ProfilesRoot;
         if (pr.Length > 0 && Ps.Eq(pr, top))
         {
-            if (segs.Length < 5 || !IsDevFolderName(segs[3])) return null;
+            if (segs.Length < 5 || !(IsDevFolderName(segs[3]) || IsProjectFolder($@"{top}\{segs[2]}\{segs[3]}"))) return null;
             folder = $@"{top}\{segs[2]}\{segs[3]}\";
         }
         else
         {
-            if (segs.Length < 3 || !IsDevFolderName(segs[1])) return null;
+            if (segs.Length < 3 || !(IsDevFolderName(segs[1]) || IsProjectFolder(top))) return null;
             folder = top + "\\";
         }
         if (!IsLocalFixedDrive(drive + "\\")) return null;

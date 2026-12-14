@@ -13,6 +13,15 @@ tag and "Unreleased" is empty):
 ## Unreleased
 
 ### What's new for you
+- Far fewer alerts: the same alert repeating all day is recorded once an hour with a count, and the Windows log check reports the same activity only once a week.
+- Developer PCs are calmer: a new trusted app covers Microsoft's .NET SDK and MSBuild, Claude Code's newer launcher is recognised, and Home offers to trust your code folder (the folder above your projects) in one click.
+- One "Yes, it was me" now covers sign-ins from the same network for 30 days; sign-ins through your VPN and lockouts from wrong passwords typed at this PC no longer ask you.
+- The same two words everywhere: good things are "Trusted", bad things are "Blocked", and "Dismiss" hides one alert once.
+- Every alert says which program did what to which file, registry value or address, with full paths, and has a plain title instead of a rule name.
+- Trusted shows your trusts grouped by app with "Last used", and removes the ones unused for 30 days in one click.
+- Update history lists each update once, always with the app's name.
+- Remote Desktop open to the internet: one button limits it to your own network and VPN.
+- Alerts show their MITRE ATT&CK technique, and Settings ▸ Troubleshoot exports every alert for a SIEM (JSON lines).
 - Urgent security fixes now show on Home and turn the tray icon red, with one button to install them.
 - Home always shows the "Was this you?" questions, so you can answer them in one click.
 - Red now means only "Act now"; a question or a check shows in yellow on every page.
@@ -262,6 +271,7 @@ tag and "Unreleased" is empty):
 - The scan log no longer says the Windows log rules were updated when the download failed; it says the rules were kept and how old they are, and only warns once they are more than 30 days old.
 
 ### Technical
+- UI audit 11 (proposals 19-30): `Profiles` `dotnet-sdk` + Claude launcher v2; `ActionBuilder.CodeFolders` / `IsProjectFolder` and Home *Your code folder*; `NoiseBudget` (engine `EngineContext.Event` folds repeats into `repeats`, Scanner `sigmaActivity` weekly dedupe); `SignInRules.IsLocalCaller` / `NetworkOf`, `ModelBuilder.ConfirmedNetwork`, VPN-gateway sign-ins Low; Trusted/Blocked/Dismiss labels in `Catalog`, `ActionBuilder`, `RequestSummary` and the tray; `Story` actor → action → target in rows and `DetailView`; `Plain.SigmaFallback`; `AllowHits` (engine state + `status.allowHits`, Trusted *Last used* and cleanup); `ModelBuilder.DistinctHistory` / `AppName`; `RdpScope` + `Firewall.LimitRdp` + admin verb `limit-rdp`; `Attack` (ATT&CK map, SIEM JSON lines export); `RequestSummary` lists non-built-in batch ops first; tests in `UiAudit12Tests`.
 - UI audit 10: `Verdicts.UrgentFixes` / `Verdicts.Worst` (Edr.Core\Plain.cs) feed `ModelBuilder.GetOverall`, `HomePage` (Light, UrgentFixesBanner, CardsToShow) and `ModuleStatus.AttentionColor`; `IncidentWindow.Choices` docked; `MainWindow.PartSwitch` replaces `EnforceSwitch` and the Wail2Ban in-app confirm; `ActionKind.SkipAutoUpdate` / `AutoUpdateAgain` + `Controller.SetAutoSkip`; `App.QuitText` confirm; themed snack brushes; plain error texts in TaskObserver, AppUpdater.DownloadProblem and SettingsPage backup/import; tests `UiAudit11Tests`.
 - Shared build tool `build/RepoBuild` updated to the merged master copy kept in the Sanitization project; Dependabot proposes package updates once a month; commits and pushes run the shared leak check. `.github/workflows/ci.yml` runs the C# tests on every push to `main`.
 - Agent rules: `AGENTS.md` now holds the shared order of work (docs, changelog, comments, tests, leak check, commit); new `developer_tools\Find_and_Remove_Comments.cmd` and `Sanitize_Check.cmd` run the shared native tools.

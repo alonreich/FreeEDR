@@ -140,13 +140,13 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   (`Verdicts.Danger`: *Act now* / *Check* / *Was this you?* / *FYI*) instead of verdict + severity. Every action bar shows
   at most three buttons (`ActionBuilder.MainChoices`: Yes / No or Ignore / Trust or Ignore / Close port, plus
   *Help me decide* = Ask AI); the rest is under *More options* and in the right-click menu.
-* **One vocabulary (UI/UX round 8):** *Ignore* / *Show again* (`MarkReviewed` / `MarkUnreviewed`: hide one alert, it
-  comes back), *Trust* / *Untrust* (every exclusion: `Allow*`, `TrustApp`, `TrustFolder`, `MoveToAllowed`, `RemoveAllow`;
-  Defender exclusions say *Trust in Defender*), *Flag as threat* / *Unflag* (also Sigma), *Ban IP* / *Unban*, *Hide* /
-  *Show again* (CVE and app updates). Tabs: *Open* / *Ignored* / *Trusted* / *Flagged* (*Banned*); Updates: *Security
-  fixes* / *App updates* / *Updated* / *Hidden* / *Tools*; All adds *Messages*; Trusted: *Apps* / *Your trusts* (also
-  Wail2Ban IPs) / *Flagged* / *Hidden*. `Catalog.Sections` sub-names follow the tabs. The helper's confirmation
-  (`RequestSummary`) says *Trust* / *Untrust* / *Unflag* / *Unban*. Action labels are at most five words, no
+* **One vocabulary (UI/UX round 8, two-list words since UI audit 11):** good = *Trusted*, bad = *Blocked*, one-off hide =
+  *Dismiss*. *Dismiss* / *Show again* (`MarkReviewed` / `MarkUnreviewed`: hide one alert, it comes back; also CVE and app
+  updates), *Trust* / *Untrust* (every exclusion: `Allow*`, `TrustApp`, `TrustFolder`, `MoveToAllowed`, `RemoveAllow`;
+  Defender exclusions say *Trust in Defender*), *Block* / *Unblock* (also Sigma), *Block IP* / *Unblock*. Tabs: *Open* /
+  *Dismissed* / *Trusted* / *Blocked*; Updates: *Security fixes* / *App updates* / *Updated* / *Dismissed* / *Tools*; All
+  adds *Messages*; Trusted: *Apps* / *Your trusts* (also Wail2Ban IPs) / *Blocked* / *Dismissed*. `Catalog.Sections`
+  sub-names follow the tabs. The helper's confirmation (`RequestSummary`) says *Trust* / *Untrust* / *Block* / *Unblock*. Action labels are at most five words, no
   parentheses (*Full incident*, *About this app*); long setting explanations live in the ⓘ tip. Internal names
   (`reviewed.txt`, `MarkReviewed`, `exclusions.json`) are unchanged. Details facts with a technical word get an ⓘ (`Ui.InfoTip`,
   `Edr.Core\Glossary.ForFact`). Settings shows *Just for you*, *Automatic updates* and *Closed ports*; everything else
@@ -170,8 +170,8 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   (`Button.tab`, `MainWindow.Pages`): Home, **All** (key `all`, the page `activity`), one page per
   `Catalog.Modules` entry (live = `edr`, malware, sigma, intrusion = `wail2ban`, updates = `cve` + `apps`), Trusted
   (`allowed`), Settings. Module pages and All share the tabs **Open** (rows not ignored, pinned / needs-you first) /
-  **Ignored** (`Row.Muted`) / **Trusted** (list 2; Intrusion and All add VPN gateways, `MainWindow.VpnRows`, row
-  kind `vpn`) / **Flagged** (list 1; *Banned* in Intrusion); All adds *Messages* and part filters. Update rows (`app`, `hidden`, `cve`, `hist`) show a third line (`RowView._path`, tooltip = full
+  **Dismissed** (`Row.Muted`) / **Trusted** (list 2; Intrusion and All add VPN gateways, `MainWindow.VpnRows`, row
+  kind `vpn`) / **Blocked** (list 1); All adds *Messages* and part filters. Update rows (`app`, `hidden`, `cve`, `hist`) show a third line (`RowView._path`, tooltip = full
   text) from `Services\Locations` (off the UI thread, 60 s cache, ARP list re-read every 10 min): apps through
   `Uninstaller.FindArp` + `FolderOf` + `ItemLocation.MainProgram` (DisplayIcon exe, else the folder's exe named like the
   app, never uninstall/setup/update helpers, else the largest), CVE rows through `ItemLocation.PythonOf` + `CveFolder`;
@@ -290,6 +290,19 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   choices* under the tabs. The process chain is *Who started it* everywhere. Updates uses the Settings switches for the
   automatic updates; app rows offer *Don't auto-update* / *Auto-update again* (`Controller.SetAutoSkip`). Raw exception
   text goes to the log only. Message bar and badges use themed `Palette.SnackInfo` / `SnackError` / `OnColorText`.
+* **UI audit 11 (2026-12-14).** Every event row's second line is `Story.Of(e).Line` (actor → action → target, full
+  paths; `Story.NoActor` when Windows did not record the program; `RowItem.Chain` keeps the short process chain for the
+  incident window); the details pane starts with *What happened* (`DetailView.StoryView`) and its technical facts add
+  *Rule name* and *MITRE ATT&CK* (`Attack.Of`). Sigma titles always go through `Plain.Title` (pattern map, then
+  `Plain.SigmaFallback` by event ID). Home *Suggestions* adds *Your code folder* (`ActionBuilder.CodeFolders`: the
+  `DevFolderOf` folder shared by 2+ open alerts' programs or parents; `IsProjectFolder` also accepts a folder with
+  `.git`, a solution file or 2+ git repos), dismissed by key `codefolder|<folder>`. *Your trusts* is sorted by
+  `AllowHits.GroupOf` and shows *Last used ...* (`AllowHits.UseText`: engine `status.allowHits` or the alerts it hid);
+  the header button untrusts user trusts unused for 30 days (`AllowHits.IsUnused`, only after 30 days of tracking).
+  Update history rows are deduplicated (`ModelBuilder.DistinctHistory`) and named (`ModelBuilder.AppName`). Remote
+  Desktop exposure offers *Limit to my network/VPN...* (`Controller.LimitRdp`, admin verb `limit-rdp`, keep list =
+  confirmed sign-in networks + VPN gateways). Settings ▸ Troubleshoot ▸ *Export alerts for a SIEM...* writes JSON lines
+  (`Attack.SiemLines`).
 
 ## 2. Code map
 | File | Role |

@@ -37,6 +37,7 @@ public static class Profiles
         var pf86 = EdrPaths.ProgramFilesX86;
         var sysRoot = EdrPaths.SystemRoot;
         const string claudeLauncher = "$__claudeCodeScript = $env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT; $env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT = $null; Invoke-Expression -Command $__claudeCodeScript";
+        const string claudeLauncherV2 = "$__claudeCodeScript = $env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT; $env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT = $null; try { if ($PSVersionTable.PSVersion.Major -ge 7) { $ErrorView = 0 } } cat" + "ch {}; Invoke-Expression -Command $__claudeCodeScript";
         return
         [
             new("claude-code", "Claude Code (Anthropic)", true, "app",
@@ -48,6 +49,8 @@ public static class Profiles
                  new("realtime", Rule: "PowerShell download or in-memory execution", Image: @"*\pwsh.exe", Match: "exact", Detail: "\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\" -NoLogo -Command \"$__claudeCodeScript = $env:CLAUDE_CODE_SHELL_LAUNCHER_SCRIPT; Invoke-Expression ...\""),
                  new("realtime", Rule: "PowerShell download or in-memory execution", Image: StorePwsh(pf), Detail: $"\"{StorePwsh(pf)}\"  -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{claudeLauncher}\""),
                  new("realtime", Rule: "PowerShell download or in-memory execution", Image: StorePwsh(pf), Detail: $"\"{StorePwsh(pf)}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{claudeLauncher}\""),
+                 new("realtime", Rule: "PowerShell download or in-memory execution", Image: @"*\pwsh.exe", Match: "exact", Detail: $"\"C:\\Program Files\\PowerShell\\7\\pwsh.exe\"  -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{claudeLauncherV2}\""),
+                 new("realtime", Rule: "PowerShell download or in-memory execution", Image: StorePwsh(pf), Detail: $"\"{StorePwsh(pf)}\"  -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{claudeLauncherV2}\""),
                  new("realtime", Rule: "Encoded PowerShell command", Image: @"*\pwsh.exe", Match: "exact", Detail: "pwsh.exe -NoProfile -EncodedCommand CgBmAHUAbgBjAHQAaQBvAG4AIABXAHIAaQB0AGUALQBSAGUAcwB1AGwAdAAoACQASgBzAG8AbgA="),
                  new("realtime", Rule: "Encoded PowerShell command", Image: @"*\pwsh.exe", Match: "sha256", Detail: ClaudeParserSha256),
                  new("sigma", Title: "PowerShell Base64 Encoded FromBase64String Cmdlet", Image: @"*\pwsh.exe", Match: "sha256", Detail: ClaudeParserSha256),
@@ -63,6 +66,17 @@ public static class Profiles
                 [$@"{pr}\*\AppData\Local\Programs\antigravity\Antigravity.exe"],
                 [.. AiEntries($@"{pr}\*\AppData\Local\Programs\antigravity\*", ""),
                  new("sigma", Title: "Potential Data Exfiltration Activity Via CommandLine Tools", Parent: $@"{pr}\*\AppData\Local\Programs\antigravity\resources\bin\language_server.exe", Detail: "*http://127.0.0.1:*")]),
+            new("dotnet-sdk", "Microsoft developer tools (.NET SDK, MSBuild)", true, "dev",
+                "Microsoft's .NET SDK and Visual Studio MSBuild going online (NuGet packages, build servers), and the one-time start-up entry of the .NET SDK and PowerShell installers. Only copies signed by Microsoft in Program Files.",
+                [$@"{pf}\dotnet\sdk", $@"{pf}\Microsoft Visual Studio"],
+                [new("realtime", Rule: "Windows script/LOLBin made a network connection", Image: $@"{pf}\dotnet\sdk\*\MSBuild.exe", Signer: "Microsoft Corporation"),
+                 new("realtime", Rule: "Windows script/LOLBin made a network connection", Image: $@"{pf}\Microsoft Visual Studio\*\MSBuild\Current\Bin\MSBuild.exe", Signer: "Microsoft Corporation"),
+                 new("realtime", Rule: "Windows script/LOLBin made a network connection", Image: $@"{pf}\Microsoft Visual Studio\*\MSBuild\Current\Bin\amd64\MSBuild.exe", Signer: "Microsoft Corporation"),
+                 new("sigma", Title: "Silenttrinity Stager Msbuild Activity", Image: $@"{pf}\dotnet\sdk\*\MSBuild.exe"),
+                 new("sigma", Title: "Silenttrinity Stager Msbuild Activity", Image: $@"{pf}\Microsoft Visual Studio\*\MSBuild\Current\Bin\MSBuild.exe"),
+                 new("sigma", Title: "Silenttrinity Stager Msbuild Activity", Image: $@"{pf}\Microsoft Visual Studio\*\MSBuild\Current\Bin\amd64\MSBuild.exe"),
+                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: @"*\dotnet-sdk-*-win-x64.exe", Signer: "Microsoft Corporation", Detail: @"*\CurrentVersion\RunOnce\*"),
+                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: @"*\PowerShell-*-win-x64.exe", Signer: "Microsoft Corporation", Detail: @"*\CurrentVersion\RunOnce\*")]),
             new("powershell-store", "PowerShell 7 from the Microsoft Store", true, "system",
                 "PowerShell 7 installed from the Microsoft Store runs from Windows' protected app folder (C:\\Program Files\\WindowsApps), which one Sigma rule takes for a system program in the wrong place.",
                 [$@"{pf}\WindowsApps\Microsoft.PowerShell_*_8wekyb3d8bbwe\pwsh.exe"],

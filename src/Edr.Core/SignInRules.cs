@@ -16,6 +16,17 @@ public static partial class SignInRules
     public static readonly TimeSpan SlowWindow = TimeSpan.FromHours(24);
     public const int MaxTracked = 2000, MaxPerKey = 500;
 
+    public static bool IsLocalCaller(string caller, string machine) =>
+        caller.Length > 0 && machine.Length > 0 && string.Equals(caller.Trim().TrimStart('\\').Split('.')[0], machine, StringComparison.OrdinalIgnoreCase);
+
+    public static string NetworkOf(string ip)
+    {
+        if (Ip.Normalize(ip) is not { } n) return ip;
+        if (!n.Contains(':')) return string.Join('.', n.Split('.').Take(3)) + ".0/24";
+        var parts = System.Net.IPAddress.Parse(n).GetAddressBytes();
+        return new System.Net.IPAddress([.. parts.Take(6), .. new byte[10]]) + "/48";
+    }
+
     public static SshLine? ParseSsh(string? payload)
     {
         var p = payload ?? "";

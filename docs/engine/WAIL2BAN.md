@@ -36,6 +36,10 @@ Wail2Ban is **the only part of FreeEDR that enforces** anything. Everything else
   **20+ from 10+ addresses within 24 h** → **Critical** "Password guessing against account X from N addresses" (`kind:
   spray`, once per account per 24 h); with blocking on, every address involved is banned (normal escalation).
 * **Account lockout**: Security **4740** → **High** "Account X was locked after too many wrong passwords" (`kind: lockout`).
+  When the caller computer is this PC (`SignInRules.IsLocalCaller`), it is **Low** "... wrong passwords typed at this PC"
+  (`local: true`). A successful sign-in from a known VPN gateway (`state.json vpnGateways`) is **Low** "Sign-in as X
+  through your VPN" (`viaVpn: true`, no question). In the tray, one *Yes, it was me* covers the same account from the same
+  /24 (IPv6 /48, `SignInRules.NetworkOf`) for 30 days (`ModelBuilder.ConfirmedNetwork`).
 * Bounded: 2,000 addresses / accounts, 500 entries each, pruned with the other housekeeping.
 * **Successful logins from the internet (W8)**: Security **4624** logon type 3 / 10 from a public, non-trusted address →
   **High** "Successful login as <user> from <ip> (public internet)" (once per address+user per 30 min), shown as

@@ -1161,6 +1161,7 @@ public sealed class SettingsPage : UserControl
             Ui.Wrap(
                 TestAlertButton(Ui.Btn("Send a harmless test alert", "", _c.TestDetection, icon: "", tip: "Starts a harmless command that looks suspicious, so you can see an alert arrive in Running programs within seconds.")),
                 logs,
+                Ui.Btn("Export alerts for a SIEM...", "", () => ExportSiem().Observe(), icon: "", tip: "Saves every alert as JSON lines (one per line) with the program, what it did, its target and its MITRE ATT&CK technique, for Splunk, Elastic, Sentinel or Wazuh."),
                 Ui.Btn("Restart engine", "", () => _c.RestartEngine().Observe(), icon: "", tip: "Stops and starts the FreeEDR service (administrator approval). Detection pauses for a few seconds.")));
     }
 
@@ -1319,6 +1320,31 @@ public sealed class SettingsPage : UserControl
         {
             Discard();
         }
+    }
+
+    private async Task ExportSiem()
+    {
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export alerts for a SIEM", SuggestedFileName = $"FreeEDR-alerts-{DateTime.Now:yyyyMMdd-HHmm}.jsonl", DefaultExtension = "jsonl",
+            FileTypeChoices = [new FilePickerFileType("JSON lines") { Patterns = ["*.jsonl", "*.json"] }],
+        });
+        if (file is null) return;
+        try
+        {
+            await using var s = await file.OpenWriteAsync();
+            await ExportFile.WriteAsync(s, _c.SiemExport(), new System.Text.UTF8Encoding(false), _c.Closing);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _c.Say($"The alerts were not saved: {file.Name} could not be written (is it open in another program, or is the folder read-only?). Close it or pick another place, then export again.", true);
+            return;
+        }
+        var local = file.TryGetLocalPath();
+        _c.Say(local is not null ? $"Alerts saved: {local}" : $"Alerts saved: {file.Name}", false,
+            local is not null ? "Show in folder" : null, local is not null ? () => { Shell.ShowInExplorer(local); } : null);
     }
 
     private async Task ExportAudit()

@@ -99,7 +99,7 @@ public sealed class Notifier
         if (pinned)
         {
             buttons.Add(("Yes, it was me", $"me|{id}"));
-            buttons.Add((Ps.Eq(e.S("blade"), "wail2ban") ? "No - ban this IP" : "No, it wasn't me", $"no|{id}"));
+            buttons.Add((Ps.Eq(e.S("blade"), "wail2ban") ? "No - block this IP" : "No, it wasn't me", $"no|{id}"));
         }
         else buttons.Add(("Open", e.S("blade") == "system" ? "page|home" : $"open|{id}"));
 

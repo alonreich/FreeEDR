@@ -148,6 +148,7 @@ internal sealed class Engine : IDisposable
         Safely("Settings guard", _ctx.Guard.Start);
         _watch.Load();
         _ctx.Proven.Load(_ctx.State.Seen("provenCommands"));
+        _ctx.AllowHits.Load(_ctx.State.GetObject("allowHits"));
         _ctx.Excl.Load();
         _ctx.Blocks.Load();
         Safely("File guards", GuardOwnFiles);
@@ -429,6 +430,7 @@ internal sealed class Engine : IDisposable
             AsService: Win32.IsSystem(),
             DefenderWatchError: _watchErrors.GetValueOrDefault("def") ?? "",
             IocListWritten: File.Exists(_ctx.Paths.IocFile) ? File.GetLastWriteTime(_ctx.Paths.IocFile) : null));
+        if (_ctx.AllowHits.TakeDirty()) { _ctx.State.Set("allowHits", _ctx.AllowHits.ToJson()); _ctx.State.Save(); }
         if (_ctx.Proven.TakeDirty()) { _ctx.State.SetSeen("provenCommands", _ctx.Proven.ToSaved(), ProvenCommands.Keep); _ctx.State.Save(); }
     }
 
@@ -628,6 +630,7 @@ internal sealed class Engine : IDisposable
             ["pipe"] = _pipe.Status(),
             ["commandIntake"] = _intake.Status(),
             ["workers"] = new JsonObject { ["firewall"] = _ctx.Enforcer.Status(), ["maintenance"] = _ctx.Maintenance.Status() },
+            ["allowHits"] = _ctx.AllowHits.ToJson(),
             ["installedAt"] = _ctx.Cfg.InstalledAt,
             ["settingsLoaded"] = _ctx.CfgStamp == DateTime.MinValue ? null : _ctx.CfgStamp.ToString("o", CultureInfo.InvariantCulture),
         };

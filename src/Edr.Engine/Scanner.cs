@@ -517,6 +517,7 @@ internal sealed class Scanner(Context ctx)
             foreach (var s in res.Objects("steps")) if (!s.Truthy("ok")) problems.Add($"{s.Str("name")}: {s.Str("message")}");
             var seen = ctx.State.Seen("sigmaSeen");
             var defSeen = ctx.State.Seen("defSeen");
+            var sameActivity = ctx.State.Seen("sigmaActivity");
             var vpnGateways = ctx.State.Seen(VpnGatewaysKey);
             var liveLogins = ctx.State.Seen(Wail2Ban.LoginSeenKey);
             foreach (var hit in res.Objects("sigma"))
@@ -545,8 +546,9 @@ internal sealed class Scanner(Context ctx)
                 }
                 if (Ps.Match(title, PublicLogonTitles) && SigmaProcess.SourceIp(hit.Str("details")) is { Length: > 0 } loginIp &&
                     liveLogins.Contains(Wail2Ban.LoginKey(loginIp, hit.Str("timestamp")[..Math.Min(16, hit.Str("timestamp").Length)]))) continue;
-                if (Detection.SigmaExcluded(ctx.Excl["sigma"], title, sp.Parent, signers, sp.Image, sp.CmdLine) is not null) continue;
+                if (Detection.SigmaExcluded(ctx.Excl["sigma"], title, sp.Parent, signers, sp.Image, sp.CmdLine) is { } sigmaAllow) { ctx.AllowHits.Hit(sigmaAllow); continue; }
                 if (ctx.Proven.CoversSigma(title, sp.CmdLine) && ProfileOn(ctx.Proven.ProfileOf(sp.CmdLine)!)) continue;
+                if (NoiseBudget.SigmaActivityKey(title, sp, hit.Str("timestamp")) is { } activity && !Ps.Match(title, Catalog.ConfirmPattern) && !sameActivity.Add(activity)) continue;
                 newSigma++;
                 var viaVpn = SigmaProcess.SourceIp(hit.Str("details")) is { Length: > 0 } src && vpnGateways.Contains(src) ? src : "";
                 var sigmaExtra = new JsonObject
@@ -562,6 +564,7 @@ internal sealed class Scanner(Context ctx)
             }
             ctx.State.SetSeen("sigmaSeen", seen, 20000);
             ctx.State.SetSeen("defSeen", defSeen, 2000);
+            ctx.State.SetSeen("sigmaActivity", sameActivity, 20000);
             if (res.Objects("steps").Any(s => s.Str("name") == "Sigma event-log scan" && s.Truthy("ok") && !s.Truthy("skipped")))
                 ctx.State.Set("deepSigmaDone", DateTime.Now.ToString("s", CultureInfo.InvariantCulture));
             var sweepSeen = ctx.State.Seen("sweepSeen");

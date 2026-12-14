@@ -25,7 +25,7 @@ public class UiAudit7Tests
         var (main, more) = ActionBuilder.MainChoices(Acts(row));
         Assert.True(main.Count <= 3);
         Assert.Equal(ActionKind.MarkReviewed, main[0].Kind);
-        Assert.Equal("Ignore", main[0].Label);
+        Assert.Equal("Dismiss", main[0].Label);
         Assert.Equal(ActionKind.Allow, main[1].Kind);
         Assert.Equal("Help me decide", main[2].Label);
         Assert.Contains(more, a => a.Kind == ActionKind.Flag);
@@ -59,7 +59,7 @@ public class UiAudit7Tests
         Assert.Contains(Catalog.Modules, m => m.Name == "Updates");
         var mw = Src(@"src\Edr.Tray\MainWindow.axaml.cs");
         Assert.DoesNotContain("new(\"Reviewed\"", mw);
-        Assert.Contains("new(\"Ignored\"", mw);
+        Assert.Contains("new(\"Dismissed\"", mw);
         Assert.Contains("\"Password-guessing guard\"", Src(@"src\Edr.Tray\Views\SettingsPage.cs"));
     }
 

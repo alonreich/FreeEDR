@@ -55,20 +55,19 @@ antivirus. The one part that acts is **Wail2Ban**: it blocks computers that keep
 ## 2. The dashboard
 One tab per part across the top: **Home · All · Running programs · Malware · Windows log check · Network & sign-ins ·
 Updates · Trusted · Settings**. A red badge counts what **needs you** in that part; *Updates* counts waiting
-updates (grey). Every part has the same four lists: **Open** (what is new, what needs you first), **Ignored** (alerts
-you ignored; one comes back to Open if it happens again), **Trusted** (what you trusted; select one and press *Untrust*)
-and **Flagged** (*Banned* for Network & sign-ins). **All** shows the same lists for every part together, plus
+updates (grey). Every part has the same four lists: **Open** (what is new, what needs you first), **Dismissed** (alerts
+you dismissed; one comes back to Open if it happens again), **Trusted** (what you trusted; select one and press *Untrust*)
+and **Blocked**. Good things are always *Trusted*, bad things are always *Blocked*. **All** shows the same lists for every part together, plus
 **Messages** (FreeEDR's own: scans, health, audit trail).
 
 **The same few words everywhere:**
 
 | Word | What it does | Undo |
 |---|---|---|
-| **Ignore** | Hides this one alert. It comes back if it happens again. | *Show again* |
+| **Dismiss** | Hides this one alert (or update). It comes back if it happens again. | *Show again* |
 | **Trust** | Never alert on this again (a program, an app, a folder, a signer, an IP, a network, a domain, or a rule for a program). Listed under *Trusted*. | *Untrust* |
-| **Flag as threat** | Keeps it on record as a real threat (nothing is stopped). | *Unflag* |
-| **Ban IP** | Blocks an address in Windows Firewall. | *Unban* |
-| **Hide** | Removes an update you do not want from the update lists. | *Show again* |
+| **Block** | Keeps it on record as a real threat (nothing is stopped). | *Unblock* |
+| **Block IP** | Blocks an address in Windows Firewall. | *Unblock* |
 
 Only Microsoft Defender's own exclusions say *Trust in Defender*. The bell at the
 top right keeps the last 40 messages from the bar at the bottom (a red number means some were problems); messages close
@@ -97,16 +96,24 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
     vulnerability scan).
   * **Needs you now**: at most 5 cards, each in plain words with *why it is here*. *Was this you?* questions (sign-ins from
     the internet, cleared logs, new users/admins, Defender tampering) offer *Yes, it was me* / *No, it wasn't me* (internet
-    sign-in: *No - ban this IP*); other cards offer *Ignore* (with *Undo*) and **Help me decide** (asks your AI chat, see
+    sign-in: *No - block this IP*); other cards offer *Dismiss* (with *Undo*) and **Help me decide** (asks your AI chat, see
     §4). Every card has **Full incident** (the incident window). At most three buttons per card.
   * The learning-week banner and suggestions when there are any.
   * A folded **More**: one card per part with its state (*On - all clear*, *On - 2 need
     you*, *Paused until 14:00*, *Engine stopped*) and **Pause ▸ / Resume**, recommended updates, sensors, weekly
     numbers and *Pause all detection*.
 * **Running programs, Malware, Windows log check**: a banner with the part's state and **Pause ▸ / Resume** (pausing affects everything
-  in that part), then tabs *Open* (needs you and probably fine) · *Info only* · *Flagged* (Malware: also what Microsoft
+  in that part), then tabs *Open* (needs you and probably fine) · *Info only* · *Blocked* (Malware: also what Microsoft
   Defender blocked) · *Trusted*. Search on the right. Identical alerts are grouped (×N); acting on the
-  row acts on all of them. Select rows: the **details pane** shows the verdict and why, *Caught by*, **Open full
+  row acts on all of them. Every row's second line says **program → did what → on what** with full paths (for example
+  `C:\Tools\app.exe → connected to → 198.51.100.7:443`); when Windows did not record the program it says so. Log-check
+  alerts have a plain title (the rule's name is under *Technical details*, with its MITRE ATT&CK technique). The same
+  alert repeating more than 20 times a day is recorded once an hour with a count, and the log check reports the same
+  activity once a week. Sign-ins: one *Yes, it was me* covers that account from the same network (/24) for 30 days,
+  sign-ins through your VPN gateway and accounts locked by wrong passwords typed at this PC are only for your information.
+  **Your code folder**: when several alerts come from programs you build (for example under `C:\Source\` or another
+  folder holding your projects), Home suggests trusting that one folder. Select rows: the **details pane** shows *What
+  happened* (program, did, on), the verdict and why, *Caught by*, **Open full
   incident**, the main buttons, *More options* (other ways to trust, Defender scan, VirusTotal, file location, copy), *What
   happened*, *What to do* and a folded *Technical details*. Double-click a row to open the incident.
 * **Incident window** (*Full incident*, or double-click): tabs **Summary** (what happened, who did it, what
@@ -128,13 +135,15 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   in 24 hours and then signed in, and many addresses guessing one account (10 from 5 addresses in an hour, or 20 from
   10 in a day), are *Act now*. Details (Wail2Ban, open doors and the network check): *Sign-ins, network & open doors* (wrong passwords
   per address, successful sign-ins from the internet, warnings like "Remote Desktop is open to other networks (port
-  3389)" - *Ignore* hides it until the setup changes; *Close port ...* first explains in plain words what would stop
+  3389)" - *Dismiss* hides it until the setup changes; for Remote Desktop, **Limit to my network/VPN** keeps it working
+  from your own network, your VPN gateways and the networks you said were you, and blocks the rest of the internet (undo
+  in Settings ▸ *Closed ports*); *Close port ...* first explains in plain words what would stop
   working (for example reaching this PC with Remote Desktop, or other devices opening its shared folders) and, after you
   confirm, blocks the port in Windows Firewall on every network; *Open it again* is in Settings ▸ Wail2Ban ▸ *Closed
   ports* -, connections to addresses and look-ups of domains on
   public threat lists (botnet servers, hijacked networks, malware and phishing sites), and every VPN / IPsec tunnel this
   PC opens - Check Point Office Mode, Cisco, Fortinet, GlobalProtect, WireGuard, Windows VPN - with its gateway address and
-  who owns it (company or internet provider, country), flagged when the gateway is on a threat list), *Banned*,
+  who owns it (company or internet provider, country), flagged when the gateway is on a threat list), *Blocked*,
   *Trusted* (trusted addresses and domains; *Trust ...* on a network alert adds one). Top right: the mode and **Turn blocking off / Turn
   blocking on**. An internet IPv6 attacker is counted and blocked by its whole network (shown as `.../64`), because it
   can change its address at will. Wail2Ban blocks at most 2,000 addresses at once; past that it reports new attackers
@@ -147,8 +156,9 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   digitally signed by its publisher (Velociraptor): the download must carry that signature and match the SHA256
   fingerprint GitHub publishes, and the old version is kept if the new one does not start. Hayabusa, YARA and OSV-Scanner
   do not sign their releases, so FreeEDR does not install them from GitHub: checked versions come with FreeEDR updates).
-* **Trusted**: *Apps* (§3), *Your trusts* (everything you trusted, also IPs), *Flagged*, *Hidden* (updates). *Untrust*
-  makes FreeEDR report it again.
+* **Trusted**: *Apps* (§3), *Your trusts* (everything you trusted, also IPs, grouped by app or program, each with
+  *Last used ...*), *Blocked*, *Dismissed* (updates). *Untrust* makes FreeEDR report it again. When some of your trusts
+  hid nothing for 30 days, a button at the top untrusts them in one go (fewer trusts = fewer blind spots).
 * **Settings** (§6).
 
 ### What FreeEDR checks that was already on the PC
@@ -160,7 +170,7 @@ that run hidden PowerShell, scripts from the web, or programs from Temp/Public f
 programs that start automatically from a user folder. Findings appear under **Malware** with the tag START-UP CHECK,
 once each. The first Sigma log scan looks back **30 days** instead of 2, so traces from before FreeEDR are found too.
 ### Actions (buttons and right-click menu)
-* **Flag as threat**: records your verdict (moves to *Flagged*). Nothing is stopped: use **Scan with
+* **Block**: records your verdict (moves to *Blocked*). Nothing is stopped: use **Scan with
   Microsoft Defender** (Defender scans that file in the background, for up to 10 minutes, and the result is shown at the
   bottom of the dashboard; Defender removes what it finds) and **Scan with VirusTotal**.
 * **Scan with VirusTotal** (a button and in the right-click menu, one alert at a time): opens VirusTotal in your browser
@@ -186,9 +196,9 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
 * **Risky trusts**: a trust that hides every alert of a Windows tool (rundll32, PowerShell, cmd, ...) or of an unsigned
   program in your own folders, a log rule for every program, or a log rule for PowerShell whatever starts it, is marked
   **Risky** with the reason. Home shows them with *Show* and *Untrust all*.
-* Every trust, ban, flag and *Hide* shows **Undo** in the message at the bottom for a few seconds.
+* Every trust, block and *Dismiss* shows **Undo** in the message at the bottom for a few seconds.
 * **Trust app: …**: shown when a trusted-app profile that is off covers the alert.
-* **Ignore / Show again**: hides or shows an alert without trusting anything. *Ignore* and *Yes, it was me* show
+* **Dismiss / Show again**: hides or shows an alert without trusting anything. *Dismiss* and *Yes, it was me* show
   an **Undo** button in the message at the bottom for 10 seconds; the message stays while the mouse is on it or keyboard
   focus is in it.
 * **Update now** (CVE: `pip install --upgrade <package>>=<fixed>` with the Python that has the package, a Store Python
@@ -202,7 +212,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
 * Technical words in the details pane (PID, hash, IP address, CVE, path, winget...) have a small ⓘ: point at it or click
   it for a one-line explanation.
 * Every alert has at most **three main buttons**: *Was this you?* questions: *Yes, it was me* / *No, it wasn't me* /
-  *Help me decide*; open ports: *Ignore* / *Close port ...* / *Help me decide*; other alerts: *Ignore* /
+  *Help me decide*; open ports: *Dismiss* / *Close port ...* / *Help me decide* (Remote Desktop: *Limit to my network/VPN*
+  first); other alerts: *Dismiss* /
   *Trust ...* / *Help me decide*. Every other choice is under **More options** and in the right-click menu.
 * Every app update and security fix shows **where it is** on a third line: the app's full program path (for a security
   fix, the Python program it belongs to) and, while it runs, its process IDs (PID). The details pane lists the program,
@@ -263,6 +274,7 @@ switch differs from what is applied; one confirmation, one administrator prompt)
 | Cisco Webex | Webex meeting launcher, collaboration host and updates | on |
 | Visual Studio Code (Microsoft) | Editor, terminal shell launches, internal git/node workers and updates | on |
 | Git for Windows | Git commands (git, bash, sh) and developer helper scripts | on |
+| Microsoft developer tools (.NET SDK, MSBuild) | MSBuild going online (NuGet, build servers) and the one-time start-up entry of the .NET SDK and PowerShell installers; only copies signed by Microsoft | on |
 | Docker Desktop | Docker backend, virtualization services and helper PowerShell scripts | on |
 | Google Chrome | Chrome browser and background GoogleUpdate tasks | on |
 | Dropbox | Sync client and updater (signed by Dropbox, Inc.) | on |
@@ -352,7 +364,7 @@ malware list address holds a private key, you choose whether it goes in); *Impor
 change and applies it - the PC settings and trusts with administrator approval (in steps of at most 20 changes; trusts
 already here are skipped, trusts too broad for FreeEDR's rules are refused), your quiet-mode list without.
 
-**Troubleshoot**: send a harmless test alert (off while the engine is not running), *Open logs* (engine log, scan log, logs folder), restart the engine.
+**Troubleshoot**: send a harmless test alert (off while the engine is not running), *Open logs* (engine log, scan log, logs folder), **Export alerts for a SIEM** (every alert as JSON lines with the program, what it did, its target and its MITRE ATT&CK technique, for Splunk, Elastic, Sentinel or Wazuh), restart the engine.
 **Records & forensics**: export the audit log (CSV); *Forensics* starts Velociraptor (administrator approval) in a minimized window with a
 new random password for its console, shown only in FreeEDR's administrator window (user name `admin`); type or copy it, click OK and the page
 opens in your browser. A second click opens the page of the running one (use the same password; close Velociraptor's window and start it again

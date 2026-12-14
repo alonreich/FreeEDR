@@ -347,7 +347,9 @@ Location Anomaly* for the PowerShell bundled in its Store package (`Profiles.Cod
 scan checks a parent signer with `SiblingVersionSigners`: when the logged program is gone (an app updated and removed its
 old version folder), it uses the signer of the current version in the same layout (`VersionlessPattern`), only if every
 such sibling (at most 5) has the same signer. The table of profiles is in
-[user/USER_GUIDE.md](../user/USER_GUIDE.md) §3. Paths come from `EdrPaths.ProfilesRoot` / Program Files (a test checks no
+[user/USER_GUIDE.md](../user/USER_GUIDE.md) §3. `dotnet-sdk` (UI audit 11) trusts only Microsoft-signed MSBuild in `Program Files\dotnet\sdk` and Visual Studio for the
+LOLBin-network rule and *Silenttrinity Stager Msbuild Activity*, and the Microsoft-signed .NET SDK / PowerShell installers'
+`RunOnce` entry. Claude Code also matches its newer launcher line (with the `$ErrorView` prefix) exactly. Paths come from `EdrPaths.ProfilesRoot` / Program Files (a test checks no
 account name appears). Claude Code's launcher lines use exact matching (`match = 'exact'`) so a command line that only
 contains the marker still alerts (T5). Commands a profile allowed live through its parent or signer rule are remembered
 (`ProvenCommands`, SHA256 of the command line, 5,000 kept in `state.json provenCommands`); the Sigma scan does not report
@@ -495,3 +497,17 @@ stored, only the excerpt in the alert.
   Microsoft (catalog signatures count, `Native\CatalogSignature`), connecting to an address whose RDAP owner is Microsoft
   (`data\netrep\owners.json`, looked up by `NetWatch.WantOwner`) is Info.
 * Realtime alerts carry `eventTime` (when Sysmon saw it); the dashboard shows it and says when the alert was read later.
+* **Noise budget** (`NoiseBudget`, `EngineContext.Event`, UI audit 11): a realtime or Sigma alert below Critical, not a
+  *Was this you?* title and not a `Catalog.NeverAllowedByWildcard` rule, repeating with the same title + program + parent
+  more than 20 times in 24 hours is written at most once an hour with `repeats` = how many were folded; the tray adds
+  them to the group count. No pop-up for folded repeats.
+* **Same Sigma activity once a week** (`NoiseBudget.SigmaActivityKey`, `state.json sigmaActivity`, 20,000 kept): title +
+  program + parent + SHA256 of the command line + ISO week; skipped when the hit has neither program nor command line.
+* **Allow hits** (`AllowHits`): every realtime / Sigma allow that hides something records its id and time
+  (`state.json allowHits`, `status.json allowHits` with `since`); the Trusted page shows *Last used* and offers to remove
+  user trusts unused for 30 days.
+* **Plain titles, story line, ATT&CK** (`Plain.Title` / `Plain.SigmaFallback`, `Story`, `Attack`): every alert gets a
+  plain title, an actor → action → target line and, where it maps, a MITRE ATT&CK technique (also in the SIEM export).
+* **Remote Desktop scope** (`RdpScope`, admin verb `limit-rdp`): block rules `FreeEDR limited door: TCP|UDP|TCPv6|UDPv6
+  3389` for every public IPv4 range except the kept networks (at most 20, each a public /16 or narrower) and `2000::/3`;
+  `Sweep.Exposure` treats them as closing the door; *Open it again* (`open-door` 3389) removes them.

@@ -134,6 +134,9 @@ public static class Plain
 
     private static readonly (string Pattern, string Title)[] SigmaTitles =
     [
+        (@"Quarantine", "A file was restored from Defender's quarantine"),
+        (@"HackTool|CrackMapExec|Cobalt ?Strike|Metasploit|Empire|PowerSploit|Sliver|Silenttrinity Stager(?! Msbuild)", "Code typical of an attack tool was seen"),
+        (@"Msbuild", "A build tool (MSBuild) went online or ran project code"),
         (@"Log (File )?Cleared|Eventlog Cleared", "Windows logs were erased"),
         (@"External Remote (SMB|RDP) Logon from Public IP|Logon from Public IP", "Someone signed in from the internet"),
         (@"Base64|Encoded|Obfuscat", "PowerShell ran a hidden (encoded) command"),
@@ -145,6 +148,16 @@ public static class Plain
         (@"Download|Web Request|Curl|Wget|Invoke-WebRequest", "Something downloaded a file"),
         (@"Service (Installed|Creation)|New Service", "A new Windows service was installed"),
         (@"Remote Desktop|RDP", "Remote Desktop activity"),
+        (@"WinAPI", "A PowerShell script called low-level Windows functions"),
+        (@"Service Path|Service Binary|Service ImagePath", "A Windows service runs from an unusual folder"),
+        (@"Cradle|Invoke-Expression|\bIEX\b", "PowerShell downloaded and ran code"),
+        (@"Token Obfuscation|Obfuscation", "PowerShell ran a hidden (encoded) command"),
+        (@"Process Injection|Inject", "A program injected code into another program"),
+        (@"UAC Bypass", "Something tried to get admin rights without asking"),
+        (@"Lsass|SAM Hive|NTDS", "Possible password theft"),
+        (@"Firewall", "The Windows firewall was changed"),
+        (@"Shadow Cop|VSS|Wbadmin|Bcdedit", "Something tried to delete your backups"),
+        (@"Rundll32|Regsvr32|Mshta|Certutil|Bitsadmin|LOLBin|LOLBAS", "A Windows tool was used in an unusual way"),
     ];
 
     public static string Title(Rec e)
@@ -157,13 +170,32 @@ public static class Plain
                 return RuleTitles.TryGetValue(e.T("rule") ? e.S("rule") : t, out var r) ? r : t;
             case "sigma":
                 foreach (var (p, title) in SigmaTitles) if (Ps.Match(t, p)) return title;
-                return t;
+                return SigmaFallback(e);
             case "wail2ban" when Ps.Eq(e.S("kind"), "login"):
                 return $"Someone signed in from the internet ({e.S("ip")})";
             case "ioc": return "Known malware found";
             case "yara": return "A file matched a malware pattern";
             default: return t;
         }
+    }
+
+    public static string SigmaFallback(Rec e)
+    {
+        var ch = e.S("channel");
+        return (e.I("eventId"), ch) switch
+        {
+            (1, _) or (4688, _) => "A program started in an unusual way",
+            (3, _) => "A program went online in an unusual way",
+            (11, _) or (23, _) or (26, _) => "A file was created or deleted in an unusual place",
+            (12, _) or (13, _) or (14, _) => "A Windows setting (registry) was changed in an unusual way",
+            (7, _) => "A program loaded an unusual library",
+            (8, _) or (10, _) => "A program reached into another program's memory",
+            (4103, _) or (4104, _) => "A PowerShell script did something unusual",
+            (7045, _) or (4697, _) => "A new Windows service was installed",
+            (4624, _) or (4625, _) => "Unusual sign-in activity",
+            _ when Ps.Match(ch, "Security") => "Windows recorded unusual security activity",
+            _ => "Windows recorded unusual activity",
+        };
     }
 
     public static string Goal(Rec e)

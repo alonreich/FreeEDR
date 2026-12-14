@@ -68,14 +68,23 @@ internal sealed class Context
     public Blocklist Blocks { get; }
     public SettingsGuard Guard { get; }
     public ProvenCommands Proven { get; } = new();
+    public AllowHits AllowHits { get; } = new();
     public DateTime Started { get; } = DateTime.Now;
 
     public Action? Changed { get; set; }
 
     public Action<JsonObject>? Alerted { get; set; }
 
+    public NoiseBudget Noise { get; } = new();
+
     public JsonObject Event(string blade, string severity, string title, string process = "", string detail = "", JsonObject? extra = null)
     {
+        if (NoiseBudget.Applies(blade, severity, title, extra?.Str("rule") ?? ""))
+        {
+            var folded = Noise.Admit(NoiseBudget.KeyOf(blade, title, process, extra?.Str("parent") ?? ""), DateTime.Now);
+            if (folded is null) return new JsonObject { ["blade"] = blade, ["severity"] = severity, ["title"] = title, ["process"] = process, ["detail"] = detail, ["folded"] = true };
+            if (folded > 0) (extra ??= [])["repeats"] = folded.Value;
+        }
         var e = Events.Write(blade, severity, title, process, detail, extra);
         Changed?.Invoke();
         Alerted?.Invoke(e);

@@ -403,6 +403,7 @@ internal sealed class Realtime : IDisposable
         if (Detection.RealtimeExcluded(_ctx.Excl["realtimePath"], _ctx.Excl["realtime"], rule, image, parent, detail, AncestorsOf, _signers) is { } allow)
         {
             if (r.Id == 1 && allow.Str("profile").Length > 0 && (allow.Str("parent").Length > 0 || allow.Str("signer").Length > 0)) _ctx.Proven.Add(r["CommandLine"], allow.Str("profile"));
+            _ctx.AllowHits.Hit(allow);
             AllowedMalwareCheck(r, rule, image, parent, detail, hash, allow);
             return;
         }
