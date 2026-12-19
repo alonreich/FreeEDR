@@ -246,6 +246,20 @@ public sealed class TrayState
         }
     }
 
+    public void SetKeptOpen(IEnumerable<Rec> events, bool keep)
+    {
+        var keys = events.Where(Verdicts.IsSetupFinding).Select(e => e.S("key")).Where(k => k.Length > 0).Select(k => ModelBuilder.KeepPrefix + k).ToList();
+        var ids = events.Select(e => e.S("id")).Where(i => i.Length > 0).ToList();
+        if (keys.Count == 0 && ids.Count == 0) return;
+        lock (_gate)
+        {
+            if (keep) { _work.Reviewed.UnionWith(keys); _work.Reviewed.UnionWith(ids); }
+            else { _work.Reviewed.ExceptWith(keys); _work.Reviewed.ExceptWith(ids); }
+            QueueWrite(Paths.ReviewedFile, Lines(_work.Reviewed));
+            Dirty = true;
+        }
+    }
+
     public string AddHistory(string sec, string key, Rec entry)
     {
         var o = (JsonObject)entry.Obj.DeepClone();

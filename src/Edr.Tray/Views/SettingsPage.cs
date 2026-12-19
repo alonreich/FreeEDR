@@ -200,12 +200,13 @@ public sealed class SettingsPage : UserControl
         var g = new Grid { ColumnDefinitions = { new ColumnDefinition(GridLength.Auto) { SharedSizeGroup = "label", MinWidth = 150 }, new ColumnDefinition(GridLength.Star) } };
         g.Children.Add(head);
         var right = Ui.Stack(4);
-        var line = Ui.Row(10);
+        var line = new WrapPanel { Orientation = Orientation.Horizontal };
+        void Put(Control c) { c.Margin = new Thickness(0, 0, 10, 4); c.VerticalAlignment = VerticalAlignment.Center; line.Children.Add(c); }
         input.VerticalAlignment = VerticalAlignment.Center;
         if (fill) right.Children.Add(input);
-        else line.Children.Add(input);
-        if (extra is not null) line.Children.Add(extra);
-        if (f is not null) line.Children.Add(f.DefaultLink);
+        else Put(input);
+        if (extra is not null) Put(extra);
+        if (f is not null) Put(f.DefaultLink);
         if (line.Children.Count > 0) right.Children.Add(line);
         foreach (var b in below) { b.HorizontalAlignment = HorizontalAlignment.Left; right.Children.Add(b); }
         if (f is not null) { f.Input = input; f.Label = label; f.Tip = tip; right.Children.Add(f.ErrorText); }

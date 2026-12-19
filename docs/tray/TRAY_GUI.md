@@ -311,9 +311,9 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   *Ignore for now* / *Don't suggest again*. Risky trusts: `Insights.AcceptRisks` keeps `AllowRisk.Key` (list + entry
   fields, without id/added/hits) per account; the Home banner lists only `Controller.UnacceptedRisky()` and offers *Keep
   them*; trusts sent after *Trust it all* in `ConfirmBroad` or from *Trust this folder* are accepted automatically
-  (`_acceptBroad`). *Your week* uses `PeriodSummary.Compute(..., isOpen)` (`Controller.IsOpenEvent`: events in open,
-  not ignored rows) and shows *left for you, of N recorded*. Module status with no attention says *nothing needs you (N
-  for your information)*. Trusted apps mark a flipped, unapplied switch *Changed - press Apply changes*.
+  (`_acceptBroad`). *Your week* (Expert) uses `PeriodSummary.Compute(..., isOpen)` (`Controller.IsOpenEvent`: events in
+  rows that need you) and shows `TrayModel.NeedsYou.Count` as *left for you, of N recorded* (`Clear.WeekNumbers`). Module
+  status is `Clear.PartLine` / `Clear.UpdatesLine` (at most 4 words: *All clear*, *1 needs you*, *9 updates waiting*). Trusted apps mark a flipped, unapplied switch *Changed - press Apply changes*.
 * **Clear for everyone (2026-12-19, `Edr.Core\Clear`).** *Simple* (default) / *Expert* (`Preferences.Expert`, Settings ▸
   Just for you ▸ *Show*, `Controller.ModeChanged`): Simple shows 4 tabs (`MainWindow.SimplePages`: Home, **Alerts** = key
   `all`, Updates, Settings; *Open the Trusted list* in Settings), plain button labels (`Clear.Simple`: *Trust* / *Block* /
@@ -325,7 +325,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   *Closed by itself*). Home: hero + banners + `WeekCard` (`Clear.WeekLine`); in Simple the needs list is replaced by the
   hero's *Fix it* / *Review N* button, which opens `Views\ReviewWindow` (one item at a time, *N of M*, big buttons, *Skip*,
   `Clear.RepeatHint` after 3 repeats, *All clear*). Home *Suggestions* and *Your code folder* are gone; the learning week is
-  one sentence in the hero. Pop-ups (`Clear.Pops` in `App.IsQuiet`): only *Act now* rows, "Was this you?" and engine or
+  one line under the week card (`Clear.LearningLine`, with the end date), never in the hero. Pop-ups (`Clear.Pops` in `App.IsQuiet`): only *Act now* rows, "Was this you?" and engine or
   sensor health; level *All* keeps the old set. No weekly or learning-week toast. Hints and plain lines keep sentences to
   12 words (`ClearUiTests`).
 
@@ -381,6 +381,18 @@ details" (closed). Home groups identical "Was this you?" questions into one line
   these run, Theme, Auto-install security fixes, Trusted); Size, clipboard, AI provider and app auto-update moved to
   *More for you* under *Advanced settings*. `MainWindow.NavKeyFor` keeps Settings highlighted while Trusted is open in
   Simple. The welcome says how many apps are trusted (`Clear.WelcomeTrustLine`), not their names.
+* **UI audit 15 (2026-12-19).** Open ports and other setup findings (`Verdicts.IsSetupFinding`, blade `exposure`) are
+  *Check* (yellow), never *Act now*, and are not counted as threats; the hero then says *N things to check*
+  (`Clear.CheckTitle`). Their buttons are Trust = `KeepOpen` (*Keep port N open*: marks reviewed and stores
+  `keep:<exposure key>` in `reviewed.txt`, `ModelBuilder.IsKeptOpen`, so it holds until the setup and therefore the key
+  changes) / Block = `LimitRdp` or `CloseDoor` / Later; *Close port* stays under More options. Subtitle: `Clear.Reach`.
+  Simple Home: no Pause buttons (a paused part keeps *Resume*), no Updates card, no *Your week*, no *Pause all
+  detection*; the sensors card is one line (`Clear.SensorsLine`). **Text never sticks out of its frame and is never cut
+  off:** no `TextTrimming` in the tray; a text next to something else sits in a `Grid` (`Ui.DotLine`) or `WrapPanel`,
+  never in a horizontal `StackPanel`. `Services\LayoutAudit` checks every visible `TextBlock` (collapsed lines, wider or taller
+  than its box, outside the nearest framed `Border` / `ContentPresenter` / window) in `--screenshot` mode, on every page in
+  Simple and Expert, at 1360x880 and at the minimum size, plus the incident tabs and the welcome, with every `Expander`
+  opened; it writes `layout-problems.txt`. `tests\02-Unit` runs it on two fixtures and fails on any line.
 
 ## 3. Notifications (`Notifier`)
 * Native Windows toasts (`ToastNotificationManager`, AUMID `FreeEDR.Tray` registered per user with the shield icon).
@@ -401,8 +413,8 @@ details" (closed). Home groups identical "Was this you?" questions into one line
 ## 4. Insights
 * Marking an alert reviewed counts it per group (`blade|title|process|parent`; Sigma: title + parent). From the third
   time FreeEDR suggests allowing it (the details pane and review mode); *Don't suggest again* dismisses the suggestion; *Ignore for now* (Home) marks the alert reviewed.
-* Weekly summary: Home's week line (`Clear.WeekLine`: threats, normal things kept quiet, updates installed) and, under
-  *More*, *Your week* (`PeriodSummary`: alerts, bans, failed sign-ins, scans, the three most frequent alerts).
+* Weekly summary: Home's week line (`Clear.WeekLine`: threats = red rows only, normal things kept quiet, updates
+  installed) and, in Expert under *More*, *Your week* (`PeriodSummary`: alerts, bans, failed sign-ins, scans, the three most frequent alerts).
 
 ## 5. Development modes
 * `FreeEDR-Tray.exe --selftest [--dump <dir>] [--compare <dir>]`: builds the model from the live data (or a dump), prints a

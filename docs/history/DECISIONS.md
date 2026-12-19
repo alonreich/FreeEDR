@@ -696,3 +696,19 @@ All 16 findings confirmed by the owner and fixed (tests: `UiAudit14Tests`, attac
 | 14 | Header speaks engineer | "Protection on/off" and "Warn only / Blocking on"; the heartbeat time moves to the tooltip (Expert keeps it). |
 | 15 | Welcome is a wall of names | One count line and one pop-up line; the names are under Trusted. |
 | 16 | Trusted page has no tab | In Simple, Settings stays highlighted while Trusted is open. |
+
+## 14. UI/UX audit 15 (2026-12-19)
+
+All 8 findings confirmed by the owner and fixed (tests: `UiAudit15Tests`, layout check in `02-Unit`). Owner rule
+added with it: **text never sticks out of its frame and is never cut off**; wrap it or shorten it.
+
+| ID | Title | Decision |
+|---|---|---|
+| 1 | An open port is shown as "Act now" | Setup findings (open ports) are yellow "things to check", never red and never counted as threats; real detections stay red. |
+| 2 | Open-port buttons break Trust/Block/Later | Trust = keep it open (until the setup changes) / Block = limit to my network/VPN or close the port / Later; "Close port" under More options; neutral colours. |
+| 3 | The numbers contradict each other | "Left for you" counts only what Home lists. |
+| 4 | "Checks OK 0/1" while healthy | A scan that only hit the old-log row limit counts as OK, with a calm note. |
+| 5 | Text cut off in the part cards | Part status at most 4 words and wrapping; no view trims text. |
+| 6 | Home > More repeats everything | Simple: no Pause buttons, no Updates card, no second week block; Expert keeps them. |
+| 7 | Engineer words on Home | "All sensors working"; "Reachable from any network, also public Wi-Fi"; "Attackers can try to get in this way". |
+| 8 | Hero mixes "act now" with "learning week" | The hero says only what to do; the week card says until when only critical pop-ups appear. |

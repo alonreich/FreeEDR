@@ -100,7 +100,7 @@ public sealed class HomePage : UserControl
         if (act > 0) return (Verdicts.Act, act == 1 ? "Act now: 1 thing" : $"Act now: {act} things", $"Something on this PC needs you today.{rest}");
         if (asks > 0) return (Verdicts.Check, asks == 1 ? "Was this you? 1 question" : $"Was this you? {asks} questions",
             $"Only you can tell.{(check > 0 ? $" Also {Ui.Plural(check, "alert")}." : "")}");
-        if (check > 0) return (Verdicts.Fyi, "All good", $"Nothing urgent. {Ui.Plural(check, "alert")} to look at when you have time.");
+        if (check > 0) return (Verdicts.Check, Clear.CheckTitle(check), Clear.CheckSentence);
         return (Verdicts.Fyi, "All good", "Nothing needs you. FreeEDR keeps watching this PC.");
     }
 
@@ -113,10 +113,8 @@ public sealed class HomePage : UserControl
     private Control Hero(Overall ov, TrayModel? m)
     {
         var (level, title, sentence) = Light(m, _c.State.EngineAlive, ov.Key);
-        if (_c.Notifier?.InLearningWeek == true && Ps.ToDate(_c.State.Config.InstalledAt) is { } inst)
-            sentence += $" Learning week: {Ui.Plural(Math.Max(1, 7 - (int)(DateTime.Now - inst).TotalDays), "day")} left.";
         var color = level == Verdicts.Fyi ? Palette.Ok : Palette.ForDanger(level);
-        var state = level == Verdicts.Fyi ? ShieldState.Protected : ShieldIcon.From(ov.Key);
+        var state = level == Verdicts.Fyi ? ShieldState.Protected : level == Verdicts.Check ? ShieldState.Attention : ShieldIcon.From(ov.Key);
         var img = new Image { Source = ShieldIcon.Bitmap(state, 96), Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Center };
         Button action;
         var firstRow = ShowMeTarget(m);
@@ -205,8 +203,7 @@ public sealed class HomePage : UserControl
         }
         btns.Children.Add(Ui.Btn("Full incident", "small", () => _c.IncidentRequested?.Invoke(r), icon: "").Also(b => AutomationProperties.SetName(b, $"Full incident: {item.Title}")));
         var tag = Ui.ModuleTag(e.S("blade"));
-        var title = Ui.T(item.Title, "", 12.5, null, FontWeight.SemiBold);
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var title = Ui.T(item.Title, "", 12.5, null, FontWeight.SemiBold).Also(t => t.TextWrapping = TextWrapping.Wrap);
 
         var head = new DockPanel();
         var when = Ui.T(Ui.When(ModelBuilder.WhenOf(e)), "muted");
@@ -219,8 +216,7 @@ public sealed class HomePage : UserControl
         head.Children.Add(title);
         var what = Hints.For(e).What;
         var why = r.VerdictWhy.Length > 0 ? r.VerdictWhy : ModelBuilder.Short(what.Length > 0 ? what : e.S("detail"), 160);
-        var sub = Ui.T(string.Join("  ·  ", new[] { item.Subtitle, why }.Where(x => x.Length > 0)), "muted");
-        sub.TextTrimming = TextTrimming.CharacterEllipsis;
+        var sub = Ui.T(string.Join("  ·  ", new[] { item.Subtitle, why }.Where(x => x.Length > 0)), "muted").Also(t => t.TextWrapping = TextWrapping.Wrap);
         var chainText = ChainLines(e, _c.ParentNameOf(e));
         ToolTip.SetTip(sub, (chainText.Length > 0 ? chainText + "\n\n" : "") + ModelBuilder.Short(what.Length > 0 ? what : e.S("detail"), 400));
         ToolTip.SetTip(title, chainText.Length > 0 ? item.Title + "\n\n" + chainText : item.Title);
@@ -262,10 +258,14 @@ public sealed class HomePage : UserControl
             var action = st == "paused" ? Ui.Btn("Resume", "ok small", () => _c.Resume(t.PauseBlade).Observe()) : PauseButton(_c, t.PauseBlade, "Pause");
             action.IsEnabled = _c.State.EngineAlive;
             action.HorizontalAlignment = HorizontalAlignment.Left;
+            action.IsVisible = _c.Prefs.Expert || st == "paused";
             AutomationProperties.SetName(action, $"{(st == "paused" ? "Resume" : "Pause")} {t.Name}");
-            var nameRow = Ui.Row(6, Ui.T(t.Name, "h3"));
-            if (MainWindow.EnforcePart(t.Key) is { Length: > 0 } part && _c.State.Config.Enforce.On(part)) nameRow.Children.Add(Ui.Pill("Enforce", Palette.Danger));
-            var body = Ui.Stack(4, nameRow, Ui.Row(6, Ui.Dot(color, 8), Ui.T(status, "", 11.5, color).Also(x => x.TextWrapping = TextWrapping.Wrap)), action);
+            var name = Ui.T(t.Name, "h3").Also(x => x.TextWrapping = TextWrapping.Wrap);
+            var nameRow = new DockPanel();
+            if (MainWindow.EnforcePart(t.Key) is { Length: > 0 } part && _c.State.Config.Enforce.On(part))
+                nameRow.Children.Add(Ui.Pill("Enforce", Palette.Danger).Also(p => { DockPanel.SetDock(p, Dock.Right); p.Margin = new Thickness(6, 0, 0, 0); }));
+            nameRow.Children.Add(name);
+            var body = Ui.Stack(4, nameRow, Ui.DotLine(color, Ui.T(status, "", 11.5, color)), action);
             var tile = new LinkTile(body, () => _navigate(t.Key, null));
             AutomationProperties.SetName(tile, $"{t.Name}: {status}. Press Enter to open.");
             ToolTip.SetTip(tile, $"Open {t.Name}: {t.What}");
@@ -307,14 +307,17 @@ public sealed class HomePage : UserControl
 
     private Control More()
     {
+        var expert = _c.Prefs.Expert;
         var body = Ui.Stack(12, Modules());
-        if (_c.State.Model is { } mm && Updates(mm) is { } upd) body.Children.Add(upd);
+        if (expert && _c.State.Model is { } mm && Updates(mm) is { } upd) body.Children.Add(upd);
         body.Children.Add(SensorTile());
-        body.Children.Add(Weekly());
-        var allPause = PauseButton(_c, "edr", "Pause all detection");
-        allPause.IsEnabled = _c.State.EngineAlive;
-        body.Children.Add(Ui.Row(10, allPause, Ui.T("Network & sign-ins and Defender keep running.", "muted")
-            .Also(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; t.MaxWidth = 640; })));
+        if (expert)
+        {
+            body.Children.Add(Weekly(_c.State.Model));
+            var allPause = PauseButton(_c, "edr", "Pause all detection");
+            allPause.IsEnabled = _c.State.EngineAlive;
+            body.Children.Add(Ui.DotLine(null, Ui.T("Network & sign-ins and Defender keep running.", "muted"), allPause));
+        }
         var exp = new Expander { Header = Ui.T("More", "h3"), IsExpanded = _c.Prefs.HomeMoreOpen, HorizontalAlignment = HorizontalAlignment.Stretch, Content = body };
         exp.PropertyChanged += (_, ev) => { if (ev.Property == Expander.IsExpandedProperty && _c.Prefs.HomeMoreOpen != exp.IsExpanded) _c.Prefs.HomeMoreOpen = exp.IsExpanded; };
         return exp;
@@ -327,6 +330,9 @@ public sealed class HomePage : UserControl
         var def = st?.Child("defender");
         var ok = _c.State.EngineAlive && sysmon?.T("ok") == true;
         var color = ok ? Palette.Ok : Palette.Danger;
+        var simpleLine = Ui.T(Clear.SensorsLine(ok), "", 12.5, color).Also(t => t.TextWrapping = TextWrapping.Wrap);
+        if (!_c.Prefs.Expert)
+            return Ui.Card(Ui.DotLine(color, simpleLine), "tile");
         var lines = Ui.Stack(4,
             Ui.T($"Engine: {(_c.State.EngineAlive ? "running" : "not running")}{(st?.I("lagSeconds") >= 5 ? $" (lag {st.I("lagSeconds")}s)" : "")}", "muted"),
             Ui.T($"Sysmon: {sysmon?.S("message") ?? "unknown"}", "muted"),
@@ -353,23 +359,26 @@ public sealed class HomePage : UserControl
         var now = DateTime.Now;
         var (threats, quiet, updates) = Week(m, PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now, _c.IsOpenEvent()), now);
         var color = threats > 0 ? Palette.Danger : Palette.Ok;
-        var text = Ui.T(Clear.WeekLine(threats, quiet, updates), "sub").Also(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; });
-        return Ui.Card(Ui.Row(10, Ui.Dot(color, 10), text));
+        var body = Ui.Stack(4, Ui.DotLine(color, Ui.T(Clear.WeekLine(threats, quiet, updates), "sub")));
+        if (_c.Notifier?.InLearningWeek == true && Ps.ToDate(_c.State.Config.InstalledAt) is { } inst)
+            body.Children.Add(Ui.T(Clear.LearningLine(inst.AddDays(7)), "muted").Also(t => { t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(14, 0, 0, 0); }));
+        return Ui.Card(body);
     }
 
-    private Control Weekly()
+    private Control Weekly(TrayModel? m)
     {
+        var needs = m?.NeedsYou ?? [];
         var now = DateTime.Now;
         var sum = PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now, _c.IsOpenEvent());
         var stats = new UniformGrid { Columns = 4 };
-        void Stat(string value, string label, IBrush color) => stats.Children.Add(Ui.Stack(1, Ui.T(value, "", 20, color, FontWeight.SemiBold), Ui.T(label, "muted")));
-        Stat(Math.Max(sum.Open, 0).ToString(), $"left for you, of {sum.Alerts} recorded", sum.OpenUrgent > 0 ? Palette.Danger : Palette.Text);
+        void Stat(string value, string label, IBrush color) => stats.Children.Add(Ui.Stack(1, Ui.T(value, "", 20, color, FontWeight.SemiBold), Ui.T(label, "muted").Also(t => t.TextWrapping = TextWrapping.Wrap)));
+        Stat(needs.Count.ToString(), $"left for you, of {sum.Alerts} recorded", needs.Any(r => Verdicts.Danger(r).Level == Verdicts.Act) ? Palette.Danger : Palette.Text);
         Stat(sum.Bans.ToString(), "addresses banned", Palette.Text);
         Stat(sum.SignInFailures.ToString(), "wrong passwords", Palette.Text);
         Stat($"{sum.ScansOk}/{sum.ScansOk + sum.ScansFailed}", "checks OK", sum.ScansFailed > 0 ? Palette.Warn : Palette.Text);
-        var body = Ui.Stack(14, Ui.Row(10, Ui.Icon("", 18, Palette.Accent), Ui.T("Your week", "h3"), Ui.T(sum.OneLine, "muted")), stats);
+        var body = Ui.Stack(14, Ui.DotLine(null, Ui.T(Clear.WeekNumbers(sum.Alerts, needs.Count, sum.Bans, sum.SignInFailures), "muted"), Ui.Row(10, Ui.Icon("", 18, Palette.Accent), Ui.T("Your week", "h3"))), stats);
         if (sum.Noisiest.Count > 0)
-            body.Children.Add(Ui.Stack(4, Ui.T("MOST FREQUENT", "label"), Ui.Stack(2, sum.Noisiest.Select(n => (Control)Ui.T($"{n.Count}×  {n.Title}", "sub")).ToArray())));
+            body.Children.Add(Ui.Stack(4, Ui.T("MOST FREQUENT", "label"), Ui.Stack(2, sum.Noisiest.Select(n => (Control)Ui.T($"{n.Count}×  {n.Title}", "sub").Also(t => t.TextWrapping = TextWrapping.Wrap)).ToArray())));
         return Ui.Card(body);
     }
 }

@@ -21,7 +21,11 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
                !Ps.Eq(e.S("rule"), "WMI persistence") && !_in.RuleNames.Contains(e.S("rule"));
     }
 
-    public bool IsReviewed(Rec e) => e.T("legacy") || _in.Reviewed.Contains(e.S("id")) || IsRetired(e) || ConfirmedNetwork(e) is not null;
+    public bool IsReviewed(Rec e) => e.T("legacy") || _in.Reviewed.Contains(e.S("id")) || IsKeptOpen(e) || IsRetired(e) || ConfirmedNetwork(e) is not null;
+
+    public const string KeepPrefix = "keep:";
+
+    public bool IsKeptOpen(Rec e) => Verdicts.IsSetupFinding(e) && e.S("key").Length > 0 && _in.Reviewed.Contains(KeepPrefix + e.S("key"));
 
     public const int ConfirmedNetworkDays = 30;
 

@@ -76,7 +76,7 @@ public class UiAudit13Tests
         Assert.Equal(Verdicts.Info, Verdicts.Of(e, 1, false, _ => null).Verdict);
         var bad = R("{\"blade\":\"realtime\",\"title\":\"File added to a Startup folder\",\"severity\":\"Medium\",\"process\":\"C:\\\\Tools\\\\x.exe\",\"detail\":\"Created: C:\\\\Users\\\\tester\\\\AppData\\\\Roaming\\\\Microsoft\\\\Windows\\\\Start Menu\\\\Programs\\\\Startup\\\\run.lnk\"}");
         Assert.Equal(Verdicts.NeedsYou, Verdicts.Of(bad, 1, false, _ => null).Verdict);
-        Assert.Contains("nothing needs you (", Src(@"src\Edr.Tray\MainWindow.axaml.cs"));
+        Assert.Contains("(Palette.Ok, Clear.PartLine(0))", Src(@"src\Edr.Tray\MainWindow.axaml.cs"));
     }
 
     [Fact]

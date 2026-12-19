@@ -50,7 +50,7 @@ public class UiAudit11Tests
         Assert.Equal("", Verdicts.Worst([]));
         var w = Src(@"src\Edr.Tray\MainWindow.axaml.cs");
         Assert.Contains("ModuleStatus.AttentionColor(s, badge: true)", w);
-        Assert.Contains("return (AttentionColor(s), $\"On - {s.Attention}", w);
+        Assert.Contains("return s.Attention > 0 ? (AttentionColor(s), Clear.PartLine(s.Attention))", w);
     }
 
     [Fact]

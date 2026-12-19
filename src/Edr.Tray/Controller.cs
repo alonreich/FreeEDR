@@ -148,7 +148,7 @@ public sealed class Controller
         if (State.Model is { } m)
             foreach (var k in new[] { "malware", "edr", "sigma", "wail2ban" })
                 if (m.Sec.TryGetValue(k, out var s))
-                    foreach (var r in s.Rows[0].Where(r => !r.Muted))
+                    foreach (var r in s.Rows[0].Where(r => r.NeedsYou))
                     {
                         if (r.Ev is not null) open.Add(r.Ev);
                         foreach (var g in r.Group) open.Add(g);
@@ -317,6 +317,19 @@ public sealed class Controller
                 {
                     foreach (var e in evs) Insights.UncountReview(e);
                     State.SetReviewed(evs, false);
+                    Say("Undone.");
+                    Refresh();
+                });
+                Refresh();
+                break;
+            }
+            case ActionKind.KeepOpen:
+            {
+                var evs = EventsOf(same);
+                State.SetKeptOpen(evs, true);
+                Say("Kept open. FreeEDR warns again only if the setup changes.", false, "Undo", () =>
+                {
+                    State.SetKeptOpen(evs, false);
                     Say("Undone.");
                     Refresh();
                 });

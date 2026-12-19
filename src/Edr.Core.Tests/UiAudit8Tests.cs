@@ -70,7 +70,8 @@ public class UiAudit8Tests
         Assert.Contains(ban, a => a.Kind == ActionKind.BackToDetected && a.Label == "Unblock");
         var exposure = R("""{"id":"6","blade":"exposure","title":"Remote Desktop is open","severity":"High","port":3389}""");
         var exposureActs = Acts(new Row { Kind = "event", Sec = "wail2ban", Cols = [], Ev = exposure, Group = [exposure] });
-        Assert.Equal("Limit to my network/VPN...", exposureActs[0].Label);
+        Assert.Equal("Keep port 3389 open", exposureActs[0].Label);
+        Assert.Equal("Limit to my network/VPN...", exposureActs[1].Label);
         Assert.Contains(exposureActs, a => a.Kind == ActionKind.MarkReviewed && a.Label == "Later");
     }
 

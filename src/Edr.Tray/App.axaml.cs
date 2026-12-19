@@ -331,6 +331,26 @@ public partial class App : Application
         ShowDashboard(back ?? "home", null);
     }
 
+    private readonly List<string> _layoutProblems = [];
+
+    private async Task Audit(Window w, string where)
+    {
+        LayoutAudit.ExpandAll(w);
+        await Task.Delay(400);
+        _layoutProblems.AddRange(LayoutAudit.Check(w, where));
+    }
+
+    private async Task AuditPages(string mode, double width, double height)
+    {
+        _window!.Width = width; _window.Height = height;
+        foreach (var page in MainWindow.Pages.Select(p => p.Key).Append("activity"))
+        {
+            _window.Navigate(page, null);
+            await Task.Delay(500);
+            await Audit(_window, $"{mode} {width:0}x{height:0} {page}");
+        }
+    }
+
     private async Task Screenshots(string dir)
     {
         Directory.CreateDirectory(dir);
@@ -359,6 +379,7 @@ public partial class App : Application
                     iw.SelectTab(t);
                     await Task.Delay(500);
                     Render(iw, Path.Combine(dir, $"incident-{t}.png"));
+                    await Audit(iw, $"incident tab {t}");
                 }
                 iw.Close();
             }
@@ -377,7 +398,21 @@ public partial class App : Application
         w.Show();
         await Task.Delay(700);
         Render(w, Path.Combine(dir, "welcome.png"));
+        await Audit(w, "welcome");
         w.Close();
+        var expert = _c.Prefs.Expert;
+        foreach (var mode in new[] { false, true })
+        {
+            _c.Prefs.Expert = mode;
+            _c.ModeChanged?.Invoke();
+            await Task.Delay(300);
+            var name = mode ? "expert" : "simple";
+            await AuditPages(name, 1360, 880);
+            await AuditPages(name, _window.MinWidth, _window.MinHeight);
+        }
+        _c.Prefs.Expert = expert;
+        _c.ModeChanged?.Invoke();
+        File.WriteAllLines(Path.Combine(dir, LayoutAudit.FileName), _layoutProblems.Distinct());
         Exit();
     }
 

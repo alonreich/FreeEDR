@@ -8,7 +8,7 @@ public enum ActionKind
     BackToDetected, MoveToAllowed, AllowInDefender, OpenWindowsSecurity, BanIp, RemoveAllow, UpdateCve, ReadAdvisory, IgnoreCve, UpdateApp,
     UpdateAllApps, HideApp, ShowApp, UpdateAgain, UpdateTool, OpenUrl, ScanWithDefender, VirusTotal, CheckIpReputation, OpenLocation, CopyDetails, ExplainForDummies,
     TrustFolder, OpenIncident, Uninstall, UpdateAppAdmin, InstallAppFresh, OpenAppDownload, AllowProgram, AllowRoot, OpenFolder, AboutApp,
-    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust, SkipAutoUpdate, AutoUpdateAgain, LimitRdp,
+    RemoveRiskyAllows, CloseDoor, OpenDoor, RestoreAndTrust, SkipAutoUpdate, AutoUpdateAgain, LimitRdp, KeepOpen,
 }
 
 public sealed record TrayAction(ActionKind Kind, string Label, bool Primary = false, bool Enabled = true, string? Arg = null, string Style = "");
@@ -71,8 +71,7 @@ public static class ActionBuilder
         void Take(TrayAction? a) { if (a is not null && main.Count < 3 && !main.Contains(a)) main.Add(a); }
         Take(First(ActionKind.RestoreAndTrust));
         if (First(ActionKind.ItWasMe) is { } me) { Take(me); Take(First(ActionKind.Flag)); Take(First(ActionKind.MarkReviewed)); }
-        else if (First(ActionKind.LimitRdp) is { } limit) { Take(limit); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(First(ActionKind.CloseDoor)); }
-        else if (First(ActionKind.CloseDoor) is { } close) { Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(close); }
+        else if (First(ActionKind.LimitRdp, ActionKind.CloseDoor) is { } shut) { Take(First(ActionKind.KeepOpen)); Take(shut); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); }
         else if (First(ActionKind.Flag) is { } flag && First(ActionKind.MarkReviewed) is { } later && First(ActionKind.TrustApp, ActionKind.Allow) is { } fine) { Take(fine); Take(flag); Take(later); }
         else if (First(ActionKind.TrustApp) is { } app) { Take(app); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); }
         else if (First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed) is { } ignore) { Take(ignore); Take(First(ActionKind.Allow)); }
@@ -98,8 +97,9 @@ public static class ActionBuilder
         switch (r.Kind)
         {
             case "event" when e is not null && Ps.Eq(e.S("blade"), "exposure"):
-                if (n == 1 && e.I("port") == RdpScope.Port) acts.Add(new(ActionKind.LimitRdp, "Limit to my network/VPN...", Primary: true, Style: "ok"));
-                acts.Add(r.Muted ? new(ActionKind.MarkUnreviewed, "Show again") : new(ActionKind.MarkReviewed, "Later", Primary: true, Style: "ok"));
+                if (!r.Muted) acts.Add(new(ActionKind.KeepOpen, $"Keep port {e.I("port")} open"));
+                if (n == 1 && e.I("port") == RdpScope.Port) acts.Add(new(ActionKind.LimitRdp, "Limit to my network/VPN...", Primary: true));
+                acts.Add(r.Muted ? new(ActionKind.MarkUnreviewed, "Show again") : new(ActionKind.MarkReviewed, "Later"));
                 if (n == 1 && Doors.IsClosable(e.I("port")))
                     acts.Add(new(ActionKind.CloseDoor, $"Close port {e.I("port")}...", Primary: true, Arg: e.I("port").ToString(System.Globalization.CultureInfo.InvariantCulture), Style: "danger"));
                 break;

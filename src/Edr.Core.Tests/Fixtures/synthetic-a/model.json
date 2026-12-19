@@ -5,7 +5,7 @@
     "text": "Act now: 5 things",
     "sub": "Open FreeEDR: each card says in plain words what happened and what to do."
   },
-  "attention": 8,
+  "attention": 9,
   "pinned": 3,
   "claude": "C:\\Users\\x\\AppData\\Local\\Claude-Data\\anthropicpbc.claude_abc\\claude-code\\2.1.309\\9078b9c1d466\\claude.exe",
   "sections": {
@@ -604,9 +604,9 @@
       ]
     },
     "wail2ban": {
-      "count": 3,
+      "count": 4,
       "alert": true,
-      "attention": 1,
+      "attention": 2,
       "lists": [
         [
           {
@@ -622,6 +622,21 @@
             ],
             "muted": false,
             "pinned": true,
+            "group": 1
+          },
+          {
+            "kind": "event",
+            "key": "e41",
+            "time": "2026-11-02 09:00:00",
+            "sev": "High",
+            "cols": [
+              "2026-11-02 09:00:00",
+              "",
+              "Remote Desktop is open to other networks (port 3389)",
+              "Public internet"
+            ],
+            "muted": false,
+            "pinned": false,
             "group": 1
           },
           {

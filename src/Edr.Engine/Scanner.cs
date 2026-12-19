@@ -330,8 +330,8 @@ internal sealed class Scanner(Context ctx)
                 ["channel"] = G("Channel"), ["eventId"] = G("EventID"), ["recordId"] = G("RecordID"), ["ruleId"] = G("RuleID"),
             });
         }
-        step("Sigma event-log scan", total <= maxRows, total > maxRows
-            ? $"{total} high/critical hits in the last {lookback}; only the newest {maxRows} were checked. The rest are in data\\hayabusa_last_scan.csv, which only an administrator can open (it holds raw event-log data)"
+        step("Sigma event-log scan", true, total > maxRows
+            ? $"{total} high/critical hits in the last {lookback}; the newest {maxRows} were checked. The older ones are in data\\hayabusa_last_scan.csv, which only an administrator can open (it holds raw event-log data)"
             : $"{total} high/critical hits in the last {lookback}");
     }
 

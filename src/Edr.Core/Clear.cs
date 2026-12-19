@@ -9,7 +9,7 @@ public static class Clear
     {
         if (r.Muted || r.Kind is "hist" or "banhist") return Grey;
         if (r.Kind is "cve" or "app") return Verdicts.Danger(r).Level == Verdicts.Act ? Red : Blue;
-        if (r.Pinned || (r.LaterBefore && r.Verdict == Verdicts.NeedsYou && Verdicts.Danger(r).Level == Verdicts.Check)) return Yellow;
+        if (r.Pinned || (r.Verdict == Verdicts.NeedsYou && (r.LaterBefore || Verdicts.IsSetupFinding(r.Ev)) && Verdicts.Danger(r).Level == Verdicts.Check)) return Yellow;
         if (r.Kind is "event" or "fail" or "defender" && Verdicts.Danger(r).Level == Verdicts.Act) return Red;
         return "";
     }
@@ -46,8 +46,8 @@ public static class Clear
     public static string FirstSentence(string text)
     {
         var t = (text ?? "").Trim();
-        var cut = t.IndexOfAny(['.', '!', '?']);
-        return cut > 0 && cut < t.Length - 1 ? t[..(cut + 1)] : t;
+        var m = Ps.Rx(@"[.!?](?=\s)").Match(t);
+        return m.Success && m.Index > 0 ? t[..(m.Index + 1)] : t;
     }
 
     public static bool Pops(Rec e, Row? r, string notifyLevel)
@@ -71,6 +71,8 @@ public static class Clear
         ActionKind.Allow or ActionKind.TrustApp or ActionKind.ItWasMe => TrustWord,
         ActionKind.Flag => BlockWord,
         ActionKind.MarkReviewed => LaterWord,
+        ActionKind.KeepOpen => TrustWord,
+        ActionKind.LimitRdp or ActionKind.CloseDoor => BlockWord,
         _ => a.Label,
     };
 
@@ -79,6 +81,9 @@ public static class Clear
         ActionKind.ItWasMe => "It was me. Stop asking about this.",
         ActionKind.Flag => "It was not me, or it is bad. Block it.",
         ActionKind.MarkReviewed => "Hide it now. If it happens again, it comes back in yellow.",
+        ActionKind.KeepOpen => "You need it open. Stop warning, until the setup changes.",
+        ActionKind.LimitRdp => "Only your own network and VPN can connect. Remote Desktop keeps working there.",
+        ActionKind.CloseDoor => "Close the port in Windows Firewall. Nothing outside this PC can connect.",
         ActionKind.Allow or ActionKind.TrustApp => "Normal for this PC. Stop alerting. You can undo it under Trusted.",
         _ => null,
     };
@@ -94,6 +99,26 @@ public static class Clear
 
     public static string ModeWord(IReadOnlyList<string> blocking, int parts = 3) =>
         blocking.Count == 0 ? "Warn only" : blocking.Count >= parts ? "Blocking on" : $"Blocking: {string.Join(", ", blocking)}";
+
+    public static string PartLine(int needsYou) => needsYou > 0 ? $"{needsYou} need{(needsYou == 1 ? "s" : "")} you" : "All clear";
+
+    public static string UpdatesLine(int count, bool urgent) =>
+        count == 0 ? "All up to date" : urgent ? "Urgent fix waiting" : $"{Count(count, "update")} waiting";
+
+    public static string Reach(string profiles) =>
+        profiles.Contains("Public", StringComparison.OrdinalIgnoreCase) ? "Reachable from any network, also public Wi-Fi" : "Reachable from your home and work networks";
+
+    public static string WeekNumbers(int recorded, int needsYou, int bans, int fails) =>
+        $"{recorded} recorded, {needsYou} left for you, {Count(bans, "ban")}, {Count(fails, "failed sign-in")}.";
+
+    public static string LearningLine(DateTime end) =>
+        $"First week: FreeEDR learns your PC. Only critical pop-ups until {end.ToString("ddd d MMM", System.Globalization.CultureInfo.InvariantCulture)}.";
+
+    public static string SensorsLine(bool ok) => ok ? "All sensors working" : "A sensor needs attention";
+
+    public static string CheckTitle(int n) => n == 1 ? "1 thing to check" : $"{n} things to check";
+
+    public const string CheckSentence = "Nothing urgent. Have a look when you have time.";
 
     public const int RepeatAfter = 3;
 

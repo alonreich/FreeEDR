@@ -14,6 +14,7 @@ public static class Verdicts
     {
         if (r.Muted) return ("", "");
         if (r.Pinned) return ("Was this you?", Check);
+        if (r.Verdict == NeedsYou && IsSetupFinding(r.Ev)) return ("Check", Check);
         var rank = Catalog.Rank(r.Ev?.S("severity") is { Length: > 0 } s ? s : r.Sev) ?? 0;
         if (r.Verdict == NeedsYou && r.LaterBefore && rank < 4) return ("Check", Check);
         if (r.Verdict == NeedsYou) return rank >= 3 ? ("Act now", Act) : ("Check", Check);
@@ -95,6 +96,10 @@ public static class Verdicts
         return null;
     }
 
+    public const string SetupWhy = "Attackers can try to get in this way. Check whether you need it.";
+
+    public static bool IsSetupFinding(Rec? e) => e is not null && Ps.Eq(e.S("blade"), "exposure");
+
     public static (string Verdict, string Why) Of(Rec e, int count, bool pinned, Func<string, string?> signerOf, Func<Rec, string, string, bool>? calm = null)
     {
         var sev = e.S("severity");
@@ -105,6 +110,7 @@ public static class Verdicts
             return (Info, "Microsoft Defender only noted it (audit mode); nothing was blocked or harmed.");
         if (Ps.Eq(e.S("blade"), "sweep") && rank >= 3) return (NeedsYou, "Found on this PC by the start-up check.");
         if (rank <= 1) return (Info, "Low importance: for your information.");
+        if (IsSetupFinding(e)) return (NeedsYou, SetupWhy);
         if (Ps.Eq(e.S("blade"), "network")) return (NeedsYou, "This PC talked to an address or name on a public threat list; a signed program can be misused too.");
         if (Ps.Eq(e.S("blade"), "clipboard")) return (NeedsYou, "Dangerous text is on your clipboard: check where it came from before you paste it.");
         var sigma = Ps.Eq(e.S("blade"), "sigma");

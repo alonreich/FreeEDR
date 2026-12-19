@@ -736,7 +736,7 @@ public static class ModuleStatus
     {
         var m = c.State.Model;
         var st = c.State.PauseState(t.PauseBlade);
-        if (!c.State.EngineAlive) return (Palette.Danger, "Engine stopped - nothing is being checked");
+        if (!c.State.EngineAlive) return (Palette.Danger, "Not running");
         if (st == "error") return (Palette.Danger, "Not working");
         if (st == "paused")
         {
@@ -747,13 +747,10 @@ public static class ModuleStatus
         if (t.Key == "updates")
         {
             int cve = m.Sec["cve"].Count, apps = m.Sec["apps"].Count;
-            if (cve > 0) return (Verdicts.UrgentFixes(m).Count > 0 ? Palette.Danger : Palette.Info, $"Python packages: {Ui.Plural(cve, "update")} waiting" + (apps > 0 ? $", {Ui.Plural(apps, "app update")}" : ""));
-            if (apps > 0) return (Palette.Info, $"{Ui.Plural(apps, "app update")} available (optional)");
-            return (Palette.Ok, "On - all up to date");
+            var urgent = Verdicts.UrgentFixes(m).Count > 0;
+            return (urgent ? Palette.Danger : cve + apps > 0 ? Palette.Info : Palette.Ok, Clear.UpdatesLine(cve + apps, urgent));
         }
         var s = m.Sec[t.Sections[0]];
-        if (s.Attention > 0) return (AttentionColor(s), $"On - {s.Attention} need{(s.Attention == 1 ? "s" : "")} you");
-        if (s.Count > 0) return (Palette.Ok, $"On - nothing needs you ({s.Count} for your information)");
-        return (Palette.Ok, "On - all clear");
+        return s.Attention > 0 ? (AttentionColor(s), Clear.PartLine(s.Attention)) : (Palette.Ok, Clear.PartLine(0));
     }
 }

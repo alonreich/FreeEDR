@@ -71,7 +71,9 @@ admin) is never downgraded by a signature, a repeat count or a known command lin
 (`Edr.Core\ProjectFolders`: a parent folder within 8 levels has .git/.hg/.svn, a solution, a project file or a package
 manifest; never AppData, Temp, Downloads, Public, ProgramData, Windows, Program Files) make `ProjectFolders.CalmRules`
 (encoded PowerShell, script network, Run key, scheduled task and their Sigma twins) *probably fine*, in the tray and in
-Enforce; Critical and `KeepsDanger` rules stay. Vulnerability (`cve`) events: on the CISA known-exploited list = Critical
+Enforce; Critical and `KeepsDanger` rules stay. Open ports (`exposure`) are setup findings: they need you but are
+*Check* (yellow), never *Act now* (`Verdicts.IsSetupFinding`). A Sigma event-log scan that reaches its row limit
+(`maxRows`) is not a failed step: the newest rows are checked and the note says so. Vulnerability (`cve`) events: on the CISA known-exploited list = Critical
 ("used in real attacks"), else High/Critical are written as Medium. A test (`SysmonRuleTests`) checks that every rule name has a severity and an explanation (`Hints.Rules`).
 
 ## 3. Real-time pipeline (`Realtime.Handle`)

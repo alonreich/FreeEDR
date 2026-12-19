@@ -143,7 +143,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   in 24 hours and then signed in, and many addresses guessing one account (10 from 5 addresses in an hour, or 20 from
   10 in a day), are *Act now*. Details (Wail2Ban, open doors and the network check): *Sign-ins, network & open doors* (wrong passwords
   per address, successful sign-ins from the internet, warnings like "Remote Desktop is open to other networks (port
-  3389)" - *Later* hides it until the setup changes; for Remote Desktop, **Limit to my network/VPN** keeps it working
+  3389)" (yellow: check it, not a threat) - **Trust** keeps it open and stops warning until the setup changes, *Later* hides it for now; **Block** (for Remote Desktop: limit to my network/VPN) keeps it working
   from your own network, your VPN gateways and the networks you said were you, and blocks the rest of the internet (undo
   in Settings ▸ *Closed ports*); *Close port ...* first explains in plain words what would stop
   working (for example reaching this PC with Remote Desktop, or other devices opening its shared folders) and, after you
@@ -208,8 +208,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
   they stay marked Risky under Trusted) and *Untrust all*. A trust you chose after the risk warning, or from *Trust this
   folder*, is kept without asking again.
 * An alert you closed 3 times, or that came back 3 times, suggests *Trust* in review mode and the details pane;
-  *Don't suggest again* stops the suggestion. Home ▸ More ▸ *Your week* shows how many alerts are still left for you
-  out of all recorded. A part with nothing that needs you says *nothing needs you (N for your information)*. A
+  *Don't suggest again* stops the suggestion. Home's week card counts only what is still left for you
+  (the same items Home lists); during the first week it also says until when only critical alerts pop up. A part with nothing that needs you says *All clear*. A
   trusted-app switch you flipped but did not apply is marked *Changed - press Apply changes*.
 * Every trust, block and *Later* shows **Undo** in the message at the bottom for a few seconds.
 * **Trust app: …**: shown when a trusted-app profile that is off covers the alert.
@@ -227,8 +227,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
 * Technical words in the details pane (PID, hash, IP address, CVE, path, winget...) have a small ⓘ: point at it or click
   it for a one-line explanation.
 * Every alert has at most **three main buttons**: *Was this you?* questions: *Yes, it was me* / *No, it wasn't me* /
-  *Help me decide*; open ports: *Later* / *Close port ...* / *Help me decide* (Remote Desktop: *Limit to my network/VPN*
-  first); other alerts: *Later* /
+  *Help me decide*; open ports: *Trust* (keep it open) / *Block* (Remote Desktop: limit to my network/VPN; other
+  ports: close it) / *Later*, *Close port ...* under More options; other alerts: *Later* /
   *Trust ...* / *Help me decide*. Every other choice is under **More options** and in the right-click menu.
 * Every app update and security fix shows **where it is** on a third line: the app's full program path (for a security
   fix, the Python program it belongs to) and, while it runs, its process IDs (PID). The details pane lists the program,

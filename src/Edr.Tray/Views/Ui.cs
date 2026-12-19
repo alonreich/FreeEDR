@@ -154,6 +154,24 @@ public static class Ui
         };
     }
 
+    public static Grid DotLine(IBrush? dot, TextBlock text, Control? lead = null)
+    {
+        var g = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        Control? first = lead ?? (dot is null ? null : Dot(dot, 8));
+        if (first is not null)
+        {
+            first.Margin = new Thickness(0, 0, lead is null ? 6 : 10, 0);
+            first.VerticalAlignment = lead is null ? VerticalAlignment.Top : VerticalAlignment.Center;
+            if (lead is null) first.Margin = new Thickness(0, 5, 6, 0);
+            g.Children.Add(first);
+        }
+        text.TextWrapping = TextWrapping.Wrap;
+        text.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(text, 1);
+        g.Children.Add(text);
+        return g;
+    }
+
     public static Border Dot(IBrush color, double size = 10) => new() { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = color, VerticalAlignment = VerticalAlignment.Center };
 
     public static Control ThreeLines(Row r, bool big = false)
@@ -359,7 +377,7 @@ public sealed class RowItem(Row row)
             if (e is null) return "";
             string s;
             if (Ps.Eq(e.S("blade"), "wail2ban")) s = $"{e.S("user")}  ·  {Ip.NetLabel(e.S("ip"))}".Trim(' ', '·');
-            else if (Ps.Eq(e.S("blade"), "exposure")) s = $"Port {e.S("port")}  ·  {e.S("profiles")} networks";
+            else if (Ps.Eq(e.S("blade"), "exposure")) s = $"Port {e.S("port")}  ·  {Clear.Reach(e.S("profiles"))}";
             else if (Ps.Eq(e.S("blade"), "network"))
                 s = string.Join("  ·  ", new[] { e.T("destHost") ? e.S("destHost") : e.S("destIp"), e.S("owner"), e.T("process") ? Ps.Leaf(e.S("process")) : "", e.S("list") }.Where(x => x.Length > 0));
             else if (Ps.Eq(e.S("blade"), "clipboard")) s = $"{(e.T("process") ? Ps.Leaf(e.S("process")) : "unknown program")}  ·  {ModelBuilder.Short(e.S("excerpt"), 90)}";
@@ -393,9 +411,9 @@ public sealed class RowView : Border
 {
     private readonly Border _bar = new() { Width = 3, CornerRadius = new CornerRadius(8, 0, 0, 8) };
     private readonly ContentControl _tag = new() { VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _sub = new() { FontSize = 11.5, Foreground = Palette.Text2, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock _path = new() { FontSize = 11, Foreground = Palette.Muted, TextWrapping = TextWrapping.NoWrap, TextTrimming = TextTrimming.CharacterEllipsis, IsVisible = false };
+    private readonly TextBlock _title = new() { FontWeight = FontWeight.SemiBold, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _sub = new() { FontSize = 11.5, Foreground = Palette.Text2, TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _path = new() { FontSize = 11, Foreground = Palette.Muted, TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly TextBlock _time = new() { FontSize = 11, Foreground = Palette.Muted, TextWrapping = TextWrapping.NoWrap, HorizontalAlignment = HorizontalAlignment.Right };
     private readonly StackPanel _badges = new() { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
 
