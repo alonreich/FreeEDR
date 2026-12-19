@@ -1,13 +1,13 @@
 # C# migration - history (completed 2026-11-06)
 
 Read for: why FreeEDR is built the way it is after the move from PowerShell to C#, and what changed for an existing
-install. Current implementation: [TRAY_GUI.md](TRAY_GUI.md), [architecture/ARCHITECTURE.md](../architecture/ARCHITECTURE.md).
+install. Current implementation: [TRAY_GUI.md](../tray/TRAY_GUI.md), [architecture/ARCHITECTURE.md](../architecture/ARCHITECTURE.md).
 
 ## 1. Path
 * 2026-11-01: plan for a C# tray (Avalonia, NativeAOT) next to the PowerShell engine; phases 0-1 (skeleton, model with
   golden parity tests against `EDR-Tray.ps1 -SelfTest`).
 * 2026-11-06: owner decision - migrate **everything** to C# 14 / .NET 10 / Avalonia, all NativeAOT, and address the 20
-  improvement proposals (P1-P20 in [history/DECISIONS.md](../history/DECISIONS.md) §9). Result:
+  improvement proposals (P1-P20 in [history/DECISIONS.md](DECISIONS.md) §9). Result:
   | Before (PowerShell 5.1) | After (C#, NativeAOT) |
   |---|---|
   | `EDR-Engine.ps1` + `EDR-Scan.ps1`, scheduled task "FreeEDR" with a 5-minute watchdog | `FreeEDR-Engine.exe`, Windows service "FreeEDR" (restart on failure); the scan is a background task in the engine |

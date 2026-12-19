@@ -1,31 +1,20 @@
-# Current status and open items (2026-11-25)
+# Current status and open items
 
 Read for: knowing what is already broken or pending before you start, so you do not chase known FAILs/WARNs. Update this
 file when you close or open an item. Closed audit findings: [DECISIONS.md](DECISIONS.md) §11.
 
 ## Test bundle
-* **UI/UX audit 15 (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned), not installed: `TEST RESULT: OK  pass=958 fail=0
-  warn=2 skip=1`. WARNs: installed build older than the repository; the live last scan still reports the Sigma
-  row limit as a failed step (fixed in this build's engine, needs the install).
-* **UI/UX audit 14 (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned), not installed: `TEST RESULT: OK  pass=946 fail=0
-  warn=2 skip=1`, same two WARNs as below.
-* **Clear UI (2026-12-19)**, after `dev_build.cmd`, not installed: `TEST RESULT: OK  pass=903 fail=0 warn=2 skip=1`, same
-  two WARNs as below.
-* **Quiet out of the box (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned + H5; the tray link needs `vswhere.exe` on
-  PATH), not installed: `TEST RESULT: OK  pass=894 fail=0 warn=2 skip=1`. WARNs: installed build older than the repository
-  build; the noise check counts MSBuild / PowerShell alerts recorded before these rules.
-* **Owner round 2026-11-30** (Enforce, speed, noise, UI audit 1-16), after `dev_build.cmd` (WARN: unsigned + H5) and an
-  approved install: `TEST RESULT: OK  pass=801 fail=0 warn=1 skip=1` (the known noise-check WARN counts alerts recorded
-  before the new noise rules). `Win32_SetClipboardText_succeeds_for_non_empty_text` also fails in a session where no
-  program can open the clipboard; that stops `dev_build.cmd` at its test gate.
-* **Previous full repository run** (2026-11-26, after the privacy guard and QA round 13; `dev_build.cmd` WARN: unsigned +
-  the update key still on disk (H5)): `TEST RESULT: OK  pass=780 fail=0 warn=2 skip=1`. Known, do not chase:
+* **Latest run: UI/UX audit 15 (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned), not installed:
+  `TEST RESULT: OK  pass=958 fail=0 warn=2 skip=1`. Per-round results: the round's commit and its changelog entry.
+* Known, do not chase:
   * WARN: the installed build is older than the repository build (live checks then describe the older version).
+  * WARN: the live last scan reports the Sigma row limit as a failed step until a build with the fix is installed.
   * WARN: the noise check counts repeated alerts already recorded on the test PC (for example the C# test runner's own
-    Run-key tests and encoded PowerShell from AI coding tools).
+    Run-key tests and encoded PowerShell from AI coding tools, or alerts recorded before newer noise rules).
   * SKIP `PipeTests.A_low_integrity_folder_is_writable_from_the_sandbox`.
-  * `Win32_SetClipboardText_succeeds_for_non_empty_text` fails while the session is locked; clipboard managers are
-    paused by the tests and builds (`ClipboardManagers`).
+  * `Win32_SetClipboardText_succeeds_for_non_empty_text` fails while the session is locked or no program can open the
+    clipboard; that stops `dev_build.cmd` at its test gate. Clipboard managers are paused by the tests and builds
+    (`ClipboardManagers`).
   * The NativeAOT link needs `vswhere.exe` on PATH (`C:\Program Files (x86)\Microsoft Visual Studio\Installer`).
   * `--screenshot` (dev mode only) throws a NullReferenceException in `App.Screenshots` while the session is locked
     (`_window` is null).
@@ -81,11 +70,11 @@ file when you close or open an item. Closed audit findings: [DECISIONS.md](DECIS
 | ID | Item | Status |
 |---|---|---|
 | T6 | Sigma "Suspicious Encoded/Download Execution" is noisy on developer PCs | To review (Live WARN when it happens) |
-| H5 | Update-signing key created 2026-11-20 (public key in `UpdateSignature.PublicKeys`) | Owner step: store the private key file (outside the repository, `%USERPROFILE%\.freeedr-keys\EDR_UPDATE_KEY.pem`) as the repository secret `EDR_UPDATE_KEY`, keep an offline backup, delete the file. Until then the release workflow fails at "Sign the installers" |
 
-## Coverage proposals (2026-11-15) - awaiting owner decision
+## Coverage proposals (2026-11-15): accepted (not built yet) and open
 Gaps found in a coverage review: [DETECTION.md](../engine/DETECTION.md) §9, [WAIL2BAN.md](../engine/WAIL2BAN.md) §3.
-Each proposal is approved or denied by the owner before any work; nothing is implemented yet.
+Each proposal is approved or denied by the owner before any work. "accepted" = approved, not built yet; "open" = awaiting
+the owner's decision.
 
 | ID | Proposal | Decision |
 |---|---|---|
@@ -119,9 +108,13 @@ Each proposal is approved or denied by the owner before any work; nothing is imp
   contrast is not mapped), real toasts, UAC decline paths, the audit export to a locked file (needs the file picker).
 
 ## Owner decisions still open
+* **Release blocker H5: update-signing key still on disk.** Created 2026-11-20 (public key in
+  `UpdateSignature.PublicKeys`); `dev_build.cmd` WARNs while the unencrypted private key file is on disk. Owner step: store
+  the private key file (outside the repository, `%USERPROFILE%\.freeedr-keys\EDR_UPDATE_KEY.pem`) as the repository secret
+  `EDR_UPDATE_KEY`, keep an offline backup, delete the file. Until then the release workflow fails at "Sign the installers".
 * Code-signing (P18): decided 2026-11-25 - free signing by SignPath Foundation (GPL-3.0, LICENSE added). Built: staged
-  release build + SignPath steps in the release workflow (docs\agents\AGENT_WORKFLOW.md §3). Owner steps pending: make the
-  repository public (re-scan history for personal data first), apply at signpath.org, create the SignPath project and
+  release build + SignPath steps in the release workflow (docs\agents\AGENT_WORKFLOW.md §3). Owner steps pending: apply at
+  signpath.org, create the SignPath project and
   artifact configurations (build\signpath\), set SIGNPATH_* variables and SIGNPATH_API_TOKEN. To check before applying:
   the signature-base hash seed's licence (DRL 1.1 is not OSI-approved; SignPath requires OSI licenses for all components,
   see CR1). Sysmon is not shipped (Setup downloads it from Microsoft), so it does not count.

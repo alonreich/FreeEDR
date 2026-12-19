@@ -100,7 +100,7 @@ Test 'Release automation: changelog, release workflow with verification and five
     $c = Read-Text "$Repo\docs\CHANGELOG.md"
     Assert-Match $c '(?m)^## Unreleased' 'docs\CHANGELOG.md has no "## Unreleased"'
     Assert-Match $c "(?m)^### What's new for you" 'docs\CHANGELOG.md has no user-facing part'
-    foreach ($f in "$Repo\AGENTS.md", "$Repo\project_structure.txt") { Assert-Match (Read-Text $f) 'CHANGELOG\.md' "$(Split-Path $f -Leaf) does not require the changelog" }
+    foreach ($f in "$Repo\AGENTS.md", "$Repo\docs\README.md") { Assert-Match (Read-Text $f) 'CHANGELOG\.md' "$(Split-Path $f -Leaf) does not require the changelog" }
     $wf = "$Repo\.github\workflows\release.yml"
     Assert-True (Test-Path $wf) 'no release workflow'
     $w = Read-Text $wf
@@ -120,13 +120,14 @@ Test 'Documentation: agent rule to run the tests, uninstall documented' {
     Assert-Match (Read-Text "$Repo\docs\install\UNINSTALL.md") 'FreeEDR-Installer' 'UNINSTALL.md'
 }
 
-Test 'Documentation routing: project_structure.txt names only existing docs, every doc is routed and says what it is for' {
-    $ps = Read-Text "$Repo\project_structure.txt"
+Test 'Documentation routing: docs\README.md names only existing docs, every doc is routed and says what it is for' {
+    foreach ($f in "$Repo\AGENTS.md", "$Repo\project_structure.txt") { Assert-Match (Read-Text $f) 'docs\\README\.md' "$(Split-Path $f -Leaf) does not point to docs\README.md" }
+    $ps = Read-Text "$Repo\docs\README.md"
     $named = @([regex]::Matches($ps, '(?<![\w\\])((?:agents|architecture|engine|tray|install|user|reference|history)\\[A-Z_]+\.md)') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
-    foreach ($n in $named) { Assert-True (Test-Path "$Repo\docs\$n") "project_structure.txt names docs\$n, which does not exist" }
+    foreach ($n in $named) { Assert-True (Test-Path "$Repo\docs\$n") "docs\README.md names docs\$n, which does not exist" }
     foreach ($d in Get-ChildItem "$Repo\docs" -Recurse -Filter *.md) {
         $rel = $d.FullName.Substring("$Repo\docs\".Length)
-        Assert-True ($ps.Contains($rel)) "docs\$rel is not routed in project_structure.txt"
+        Assert-True ($ps.Contains($rel)) "docs\$rel is not routed in docs\README.md"
         Assert-Match (Get-Content $d.FullName -TotalCount 4 | Out-String) 'Read for:' "docs\$rel has no 'Read for:' line"
     }
 }

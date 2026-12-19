@@ -416,7 +416,7 @@ Owner: "address and resolve all 5 issues". Tests: `ArchitectureAudit2Tests`.
 | # | Finding | Fix |
 |---|---|---|
 | 1 | `data\archive\` (copies of the admin-only Sysmon / Security logs) inherited `Users: read` | `Native\AdminOnly` protected DACL by the installer and every engine start |
-| 2 | Setup set Defender's threat 2147731250 (Trojan:Win32/Bearfoos.A!ml) to Allow for the whole PC | not added any more; `Defender.DropSetupThreatAllow` (install / upgrade) and `Defender.Restore` (uninstall) always remove it: this PC's `preinstall.json` (2026-11-05) lists it because the PowerShell version had set it already. Still active here until the new Setup runs |
+| 2 | Setup set Defender's threat 2147731250 (Trojan:Win32/Bearfoos.A!ml) to Allow for the whole PC | not added any more; `Defender.DropSetupThreatAllow` (install / upgrade) and `Defender.Restore` (uninstall) always remove it, also when the earlier PowerShell version had set it |
 | 3 | Velociraptor's datastore (keys, GUI users) would land in a Users-readable folder; its gui uses a fixed `admin` sign-in on 127.0.0.1:8889 | admin-only `data\velociraptor\`; *Forensics* confirms the console risk first. The fixed sign-in itself: closed by the second architecture audit (2026-11-15, #1): generated local-only config, a random password at every start |
 | 4 | Every account reads `events.jsonl` with raw command lines (passwords, tokens) | `SecretScrub` in `EventWriter`; allows match both forms; `hayabusa_last_scan.csv` admin-only. Other accounts' (scrubbed) activity was still visible to every account by design (the tray read the file unelevated); since the second architecture audit (2026-11-15, #4) each account reads only its own view |
 | 5 | Unsigned installs trusted GitHub's SHA256 alone for updates | FreeEDR update signature (`UpdateSignature`, `.sig` asset) required. **Owner step**: `EdrBuild --new-update-key`, secret `EDR_UPDATE_KEY` (until then unsigned installs send the user to the release page) |
@@ -589,7 +589,7 @@ See §10 (R1-R7, A1-A5).
 | U13 | Welcome window fixed size; icon buttons without accessible names | Resizable welcome with scrolling steps; `Ui.Btn` names every button |
 
 ### Test bundle, first C# runs (2026-11-06)
-2026-11-06: FreeEDR is C# 14 / .NET 10 / Avalonia, every program NativeAOT ([tray/TRAY_REWRITE_PLAN.md](../tray/TRAY_REWRITE_PLAN.md)).
+2026-11-06: FreeEDR is C# 14 / .NET 10 / Avalonia, every program NativeAOT ([TRAY_REWRITE_PLAN.md](TRAY_REWRITE_PLAN.md)).
 The 20 improvement proposals P1-P20 are implemented ([DECISIONS.md](DECISIONS.md) §9). **Installed 2026-11-06** (dev build, unsigned): upgrade from the PowerShell version succeeded, the old scheduled
 task and scripts were removed by the installer, the "FreeEDR" service runs, the tray started unelevated. The legacy
 PowerShell scripts and `src\parity.ps1` (replaced by the golden model tests) were deleted on 2026-11-06 with the

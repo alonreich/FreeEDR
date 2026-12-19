@@ -141,7 +141,7 @@ features below, which you can turn off in Settings (or which you start yourself)
   config\, rules\          Sysmon template, YARA rules
   build.cmd, dev_build.cmd, build\   build pipeline -> compiled\FreeEDR-Setup.exe
   tests\                   test bundle
-  docs\                    documentation (index: project_structure.txt)
+  docs\                    documentation (index: docs\README.md)
 ```
 
 Workflow for every change:
@@ -153,7 +153,7 @@ Building needs the .NET 10 SDK, Visual Studio 2022 C++ Build Tools (NativeAOT li
 build downloads the pinned tools once into `obj\tools-cache` (SHA256-checked) to embed them in Setup. A build never
 installs anything. Optional code signing: see [docs/agents/AGENT_WORKFLOW.md](docs/agents/AGENT_WORKFLOW.md) §3.
 
-**AI agents:** start at [`project_structure.txt`](project_structure.txt). Rules: [AGENTS.md](AGENTS.md).
+**AI agents:** start at [`docs/README.md`](docs/README.md). Rules: [AGENTS.md](AGENTS.md).
 
 ## 📚 Documentation
 
@@ -163,7 +163,7 @@ installs anything. Optional code signing: see [docs/agents/AGENT_WORKFLOW.md](do
 | [Installation](docs/install/INSTALLATION.md) · [Uninstall](docs/install/UNINSTALL.md) | What Setup does, step by step, and how to verify it |
 | [Architecture](docs/architecture/ARCHITECTURE.md) · [Data files](docs/architecture/DATA_FILES.md) | Processes, permissions, every file and setting |
 | [Detection](docs/engine/DETECTION.md) · [Commands](docs/engine/COMMANDS_AND_IPC.md) · [Wail2Ban](docs/engine/WAIL2BAN.md) | Engine internals |
-| [Dashboard](docs/tray/TRAY_GUI.md) · [Migration history](docs/tray/TRAY_REWRITE_PLAN.md) | The tray app |
+| [Dashboard](docs/tray/TRAY_GUI.md) · [Migration history](docs/history/TRAY_REWRITE_PLAN.md) | The tray app |
 | [Agent workflow](docs/agents/AGENT_WORKFLOW.md) · [Pitfalls](docs/reference/POWERSHELL_PITFALLS.md) | Contributing |
 | [Status](docs/history/STATUS.md) · [Decisions](docs/history/DECISIONS.md) | Open items, history and why things are built this way |
 

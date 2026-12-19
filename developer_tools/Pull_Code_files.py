@@ -53,7 +53,7 @@ CONFIG_EXTENSIONS = {
     '.json', '.xml', '.csproj', '.sln', '.slnx', '.config', '.props', '.targets', '.ini',
     '.toml', '.ruleset', '.manifest', '.yaml', '.yml',
 }
-START_HERE = ['AGENTS.md', 'project_structure.txt', 'docs/agents/AGENT_WORKFLOW.md', 'docs/history/STATUS.md']
+START_HERE = ['AGENTS.md', 'docs/README.md', 'docs/agents/AGENT_WORKFLOW.md', 'docs/history/STATUS.md']
 ENGINE_SCRIPTS = {'edr-common.ps1', 'edr-engine.ps1', 'edr-scan.ps1', 'edr-control.ps1'}
 TRAY_SCRIPTS = {'edr-tray.ps1'}
 INSTALLER_SCRIPTS = {'install-edr.ps1', 'uninstall-edr.ps1'}
@@ -586,12 +586,12 @@ def generate_project_manifest(entries, snapshot, timestamp, focus, test_results,
              project_line,
              '', 'READ ORDER:',
              '1. This manifest, then 00_file_structure.txt (path -> actual bundle + line).',
-             '2. AGENTS.md, then project_structure.txt (hard rules, repository map, section 4 ROUTING TABLE: task -> docs).',
+             '2. AGENTS.md, then docs/README.md (hard rules, repository map, section 4 ROUTING TABLE: task -> docs).',
              '3. docs/agents/AGENT_WORKFLOW.md (build -> test -> report loop, design rules) and docs/history/STATUS.md',
              '   (known FAILs/WARNs: do not chase them), then ONLY the docs the routing table names for the task.',
              '4. Read the relevant implementation, its callers and its tests (tests/*.Tests.ps1, src/Edr.Core.Tests).',
              '5. In your answer identify files actually examined and coverage gaps; do not claim all attachments were read without checking.',
-             'HARD RULES of this repository (project_structure.txt §1, §5):',
+             'HARD RULES of this repository (docs/README.md §1, §5):',
              '- After every code change: dev_build.cmd (all gates) and, UNELEVATED, tests\\Run-Tests.ps1; every FAIL/WARN is looked into.',
              '- Never run compiled\\FreeEDR-Setup.exe or FreeEDR-Installer.exe on the owner\'s PC without explicit approval.',
              '- NativeAOT: trim/AOT warnings are errors; tests are Windows PowerShell 5.1, *.ps1 = UTF-8 WITH BOM, *.yar = ASCII without BOM.',

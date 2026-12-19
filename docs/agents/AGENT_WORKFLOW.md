@@ -2,24 +2,39 @@
 
 Read for: every session that edits files (C# sources, Sysmon config, YARA rules, installer, build, tests, docs).
 
-> Entry point for every session: [`project_structure.txt`](../../project_structure.txt). This file is the loop **every**
-> code change goes through.
+> Entry point for every session: [`docs\README.md`](../README.md). This file is the loop **every**
+> code change goes through; [`AGENTS.md`](../../AGENTS.md) lists the same steps in short form.
 
 ## 1. Hard rules
-Canonical list: [`project_structure.txt`](../../project_structure.txt) §1. A run with a FAIL means the change is **not done**.
+Canonical list: [`docs\README.md`](../README.md) §1. A run with a FAIL means the change is **not done**.
 
 ## 2. The loop
 ```
- edit (repo only)
+ git status: files already changed are not yours, leave them alone
    │
+   ▼
+ edit (repo only; no comments in code)
+   │
+   ▼
+ docs: fix every doc the change made wrong + docs\CHANGELOG.md "## Unreleased" (one user line, one technical line)
+   │
+   ▼
+ developer_tools\Find_and_Remove_Comments.cmd: read the list, then  "y" | .\developer_tools\Find_and_Remove_Comments.cmd
+   │                                            (only docs changed: skip this, the build and the tests)
    ▼
  dev_build.cmd  ──FAIL──► fix, repeat            (cmd.exe, full path; every gate must pass)
    │ OK
    ▼
- tests\Run-Tests.ps1 (UNELEVATED)  ──FAIL──► fix, repeat
+ tests\Run-Tests.ps1 (UNELEVATED)  ──FAIL──► fix the cause, repeat from "docs"
    │
    ▼
  read tests\results\last-run.txt: look into EVERY FAIL and WARN (fix the cause, or explain why it is acceptable)
+   │
+   ▼
+ developer_tools\Sanitize_Check.cmd: real leak = remove it; false alarm = a line in build\sanitize-allowlist.txt;
+   │                                  already committed or not sure = ask the owner
+   ▼
+ commit and push to main (only your own files; AGENTS.md step 8)
    │
    ▼
  report: the TEST RESULT line + every SKIP that left your change untested
