@@ -108,10 +108,10 @@ the owner's decision.
   contrast is not mapped), real toasts, UAC decline paths, the audit export to a locked file (needs the file picker).
 
 ## Owner decisions still open
-* **Release blocker H5: update-signing key still on disk.** Created 2026-11-20 (public key in
-  `UpdateSignature.PublicKeys`); `dev_build.cmd` WARNs while the unencrypted private key file is on disk. Owner step: store
-  the private key file (outside the repository, `%USERPROFILE%\.freeedr-keys\EDR_UPDATE_KEY.pem`) as the repository secret
-  `EDR_UPDATE_KEY`, keep an offline backup, delete the file. Until then the release workflow fails at "Sign the installers".
+* **Release blocker H5: update-signing key as a GitHub secret.** Created 2026-11-20 (public key in
+  `UpdateSignature.PublicKeys`). The private key file stays in `..\Projects_Sensitive_Data\FreeEDR\keys\EDR_UPDATE_KEY.pem`
+  (owner decision 2026-12-19). Owner step: store its content as the repository secret `EDR_UPDATE_KEY`. Until then the
+  release workflow fails at "Sign the installers".
 * Code-signing (P18): decided 2026-11-25 - free signing by SignPath Foundation (GPL-3.0, LICENSE added). Built: staged
   release build + SignPath steps in the release workflow (docs\agents\AGENT_WORKFLOW.md §3). Owner steps pending: apply at
   signpath.org, create the SignPath project and

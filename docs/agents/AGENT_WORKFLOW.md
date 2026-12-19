@@ -162,7 +162,9 @@ release holds; whoever can publish a release controls both. Installed copies wit
 an update only with `<asset>.sig`: ECDSA P-256 over `tag`, file name and SHA256, verified against the public keys compiled
 into `UpdateSignature.PublicKeys`. One-time setup by the owner: `dotnet build\EdrBuild\bin\Release\net10.0-windows\EdrBuild.dll
 --new-update-key <file outside the repository>` (writes the private key there and adds the public key to the source),
-store the file's content as the repository secret `EDR_UPDATE_KEY`, delete the file, commit and release. The release
+store the file's content as the repository secret `EDR_UPDATE_KEY`, commit and release. The private key file is kept in
+`..\Projects_Sensitive_Data\FreeEDR\keys\EDR_UPDATE_KEY.pem` (owner decision 2026-12-19; never in git, also not in that
+folder's own git); the build only reports where it is. The release
 workflow signs both installers (`EdrBuild --sign-update <tag> <files>`) and fails when keys are compiled in but the secret
 is missing or does not match. Key rotation: add the new public key, release, then sign with the new key and drop the old.
 

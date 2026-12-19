@@ -189,7 +189,7 @@ internal static class Gates
     public static void UpdateKeyOnDisk(BuildLog log)
     {
         foreach (var f in LooseUpdateKeys())
-            log.Warn($"[Secrets] an unencrypted update-signing private key is on this PC ({f}): any program running as you can read it and sign a fake FreeEDR update. Store it as the GitHub secret EDR_UPDATE_KEY, keep an encrypted offline copy, then delete the file (docs\\agents\\AGENT_WORKFLOW.md §3).");
+            log.Info($"[Secrets] update-signing private key kept in the private-data folder ({f}); releases sign with the GitHub secret EDR_UPDATE_KEY (docs\\agents\\AGENT_WORKFLOW.md §3).");
     }
 
     public static bool LiveSelfTest(string trayExe, BuildLog log)
