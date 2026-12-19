@@ -27,6 +27,7 @@ public sealed class Preferences
     public string LastUpdateCheck { get => _o.Str("lastUpdateCheck"); set { _o["lastUpdateCheck"] = value; Save(); } }
     public string Theme { get => _o.Str("theme") is "dark" or "light" or "system" ? _o.Str("theme") : "system"; set { _o["theme"] = value; Save(); } }
     public string AiProvider { get => ExplainPrompt.ProviderOf(_o.Str("aiProvider")).Id; set { _o["aiProvider"] = value; Save(); } }
+    public bool Expert { get => _o.Truthy("expert"); set { _o["expert"] = value; Save(); } }
     public bool HomeMoreOpen { get => _o.Truthy("homeMoreOpen"); set { _o["homeMoreOpen"] = value; Save(); } }
     public bool AutoCve { get => _o.Truthy("autoCve"); set { _o["autoCve"] = value; Save(); } }
     public bool AutoApps { get => _o.Truthy("autoApps"); set { _o["autoApps"] = value; Save(); } }

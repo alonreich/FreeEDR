@@ -314,6 +314,20 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   (`_acceptBroad`). *Your week* uses `PeriodSummary.Compute(..., isOpen)` (`Controller.IsOpenEvent`: events in open,
   not ignored rows) and shows *left for you, of N recorded*. Module status with no attention says *nothing needs you (N
   for your information)*. Trusted apps mark a flipped, unapplied switch *Changed - press Apply changes*.
+* **Clear for everyone (2026-12-19, `Edr.Core\Clear`).** *Simple* (default) / *Expert* (`Preferences.Expert`, Settings ▸
+  Just for you ▸ *Show*, `Controller.ModeChanged`): Simple shows 4 tabs (`MainWindow.SimplePages`: Home, **Alerts** = key
+  `all`, Updates, Settings; *Open the Trusted list* in Settings), plain button labels (`Clear.Simple`: *It's fine* / *Block
+  it* / *Ask me later*; `MainChoices` picks Trust, Block, Ignore for normal alerts) and hides *Caught by*, *Who started it*
+  and technical facts in the details pane. Every details pane and incident header starts with `Ui.ThreeLines`
+  (`Clear.ThreeLines`: *What happened* / *Is it dangerous?* Safe, Unsure, Dangerous / *What to do*). One colour rule
+  (`Clear.Colour`, `Palette.ForClear`): red = act, yellow = question, blue = update, grey = history; severity no longer
+  colours rows. Tab *Ignored for now* is **History** with a reason pill (`Clear.HistoryReason`: *You ignored* / *Learned* /
+  *Closed by itself*). Home: hero + banners + `WeekCard` (`Clear.WeekLine`); in Simple the needs list is replaced by the
+  hero's *Fix it* / *Review N* button, which opens `Views\ReviewWindow` (one item at a time, *N of M*, big buttons, *Skip*,
+  `Clear.RepeatHint` after 3 repeats, *All clear*). Home *Suggestions* and *Your code folder* are gone; the learning week is
+  one sentence in the hero. Pop-ups (`Clear.Pops` in `App.IsQuiet`): only *Act now* rows, "Was this you?" and engine or
+  sensor health; level *All* keeps the old set. No weekly or learning-week toast. Hints and plain lines keep sentences to
+  12 words (`ClearUiTests`).
 
 ## 2. Code map
 | File | Role |
@@ -322,11 +336,12 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
 | `SelfTest.cs` | `--selftest [--dump <dir>] [--compare <dir>]`: model from the live data or a dump; the build's live self-test gate |
 | `App.axaml(.cs)` | tray icon + short menu, tick, notifications wiring, welcome, window management, `--screenshot` |
 | `MainWindow.axaml(.cs)` | header + top tabs (Home, Running programs, Malware, Sigma, Network & sign-ins, Updates, Trusted, Settings) with badges, module banners (`ModuleStatus`), the hidden "Everything" page, page host, in-app message bar |
+| `Views\ReviewWindow.cs` | review mode: one Home item at a time (`HomePage.CardsToShow` order), `Ui.ThreeLines`, the main three choices with plain labels, *Skip*, *Full details*, then *All clear* |
 | `Views\IncidentWindow.cs` | owned, non-modal incident window (one at a time): header (verdict, seen by), tabs Summary / Chain of events (`IncidentChain.Build`) / Technical (every field, decoded command, related alerts) / Timeline (±10 min) / Raw data |
 | `Views\ActionBar.cs` | main action buttons (incl. *Scan with VirusTotal* and *Check IP reputation*) + "More actions" menu (narrow allows, Defender scan, location, uninstall, copy) for the details pane and the incident window; the list's right-click menu has every action. *Scan with VirusTotal* / *Check IP reputation* come from `Edr.Core\Lookups` (single row only): VirusTotal target = Defender ASR file > alert program (`file`, SHA256 computed off the UI thread when the alert has none) > known `sha256` (`hash`) > first public http(s) URL in `detail`/`command`/`raw`/`details` (no user info; path only when it holds `[hidden]`; `/gui/search/<url>`) > public `destHost` (`/gui/domain/`); IP = ban / entry / `ip` / `destIp`, public only (`Lookups.IsPublicIp`: not private, loopback, link-local, 0.0.0.0, multicast/broadcast), opening AbuseIPDB `/check/<ip>` and VirusTotal `/gui/ip-address/<ip>`. *Scan with Microsoft Defender* runs `MpCmdRun.exe -Scan -ScanType 3 -File <file>` directly, hidden (`Edr.Core\DefenderFileScan`, never through cmd.exe), and reports the result (exit 0 clean, 2 threat; 10-minute limit) |
 | `Theme.axaml` | colors and control styles: cards, hero, tiles, pills, banners; buttons `primary` (flat blue), `ok` / `danger` (tinted), `ghost`, `link`, `small`, `big`; nav buttons; filter chips; list rows. Also linked into FreeEDR-Installer.exe (the setup window) - a change here changes both |
 | `Controller.cs` | every action: verdicts (`Flag`, `Allow` variants, `Back`), trusted apps, pause/resume, scan, settings, factory reset, tool update, CVE/app updates, notification activation, audit CSV |
-| `Views\HomePage.cs` | hero (*Check this PC*, or *Restart engine* when the engine is down: the engine banner below then offers only *Open engine log*, `HomePage.HeroRestarts`), "Needs you now" cards (`TrayModel.NeedsYou`, max 5: yes/no or *Ignore* (neutral style), *Full incident*, *Help me decide*; every button's accessible name ends with the alert title), module cards with pause menus (`HomePage.PauseButton`), recommended updates, learning banner, suggestions, folded "Health, your week and more" (`Preferences.HomeMoreOpen`, *Pause all detection*) |
+| `Views\HomePage.cs` | hero (*Check this PC*, or *Restart engine* when the engine is down: the engine banner below then offers only *Open engine log*, `HomePage.HeroRestarts`), "Needs you now" cards (`TrayModel.NeedsYou`, max 5: yes/no or *Ignore* (neutral style), *Full incident*, *Help me decide*; every button's accessible name ends with the alert title), week line (`WeekCard`), in Simple mode *Fix it* / *Review N* (review window) instead of the cards, module cards with pause menus (`HomePage.PauseButton`), recommended updates, folded "Health, your week and more" (`Preferences.HomeMoreOpen`, *Pause all detection*) |
 | `Views\ListPage.cs` | tabs (chips), part filters, search, virtualized `ListBox` of `RowView`, right-click menu, `DetailView` |
 | `Views\DetailView.cs` | header with verdict + why, plain title, "Caught by" tags (incl. `Row.Related`), *Full incident*, `ActionBar` (`ActionBuilder`), the "reviewed 3 times" suggestion, what happened / what to do (`Hints`), key facts, "Technical details" `Expander` (paths, chain, command line, hash, event time) |
 | `Views\AllowedPage.cs` | trusted-app switches + allows, flagged, ignored; `ToolPanel` (FreeEDR tools; one-click update only for a tool with signed releases, otherwise the button is off with the reason) |
@@ -364,16 +379,18 @@ details" (closed). Home groups identical "Was this you?" questions into one line
   alert's part with it selected and opens its incident window (`Controller.RowOfEvent`). `review|` and `explain|` are
   still accepted from older toasts.
   Critical alerts use the reminder scenario.
-* Levels (Settings, per account): critical / important (default) / all. Always: health problems, "Was this you?", tool updates.
-* Learning week (7 days from `installedAt`): only critical detections and "Was this you?"; then one wrap-up that says how
-  many normal things were learned (`TrayModel.Learned`) and opens Everything.
+* Levels (Settings, per account): critical / important (default) / all. Critical and important pop up only `Clear.Pops`
+  items: *Act now* alerts, "Was this you?" and engine or sensor health. All also pops up medium alerts, bans and scans.
+* Learning week (7 days from `installedAt`): only critical detections and "Was this you?"; what was learned is counted in
+  Home's week line. No wrap-up toast.
 * Rate limit: 3 per 60 s, the rest as one digest after a minute. Quiet mode: queued while a `quietProcesses` program runs,
   one summary afterwards. Engine-down warning once (heartbeat > 90 s). No notifications for events read at start-up.
 
 ## 4. Insights
 * Marking an alert reviewed counts it per group (`blade|title|process|parent`; Sigma: title + parent). From the third
-  time FreeEDR suggests allowing it (Home ▸ Suggestions and the details pane); *Don't suggest again* dismisses the suggestion; *Ignore for now* (Home) marks the alert reviewed.
-* Weekly summary (`PeriodSummary`): alerts by severity, bans, failed sign-ins, scans, the three most frequent alerts.
+  time FreeEDR suggests allowing it (the details pane and review mode); *Don't suggest again* dismisses the suggestion; *Ignore for now* (Home) marks the alert reviewed.
+* Weekly summary: Home's week line (`Clear.WeekLine`: threats, normal things kept quiet, updates installed) and, under
+  *More*, *Your week* (`PeriodSummary`: alerts, bans, failed sign-ins, scans, the three most frequent alerts).
 
 ## 5. Development modes
 * `FreeEDR-Tray.exe --selftest [--dump <dir>] [--compare <dir>]`: builds the model from the live data (or a dump), prints a

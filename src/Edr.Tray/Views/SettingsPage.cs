@@ -52,6 +52,8 @@ public sealed class SettingsPage : UserControl
     private readonly ChoiceChip _sizeSmall = new("Compact");
     private readonly ChoiceChip _sizeLarge = new("Large");
     private readonly ChoiceChip _themeSystem = new("Same as Windows");
+    private readonly ChoiceChip _modeSimple = new("Simple");
+    private readonly ChoiceChip _modeExpert = new("Expert");
     private readonly ChoiceChip _themeDark = new("Dark");
     private readonly ChoiceChip _themeLight = new("Light");
     private readonly ComboBox _aiCombo = new() { MinWidth = 220, ItemsSource = ExplainPrompt.Providers.Select(p => p.Name).ToList() };
@@ -425,6 +427,21 @@ public sealed class SettingsPage : UserControl
                 _c.Say(_c.Prefs.SaveError.Length > 0 ? $"Not saved: {_c.Prefs.SaveError}" : "Notifications: saved for your account.", _c.Prefs.SaveError.Length > 0);
             };
         }
+        void BindMode(ChoiceChip b, bool expert)
+        {
+            b.IsCheckedChanged += (_, _) =>
+            {
+                if (b.IsChecked != true || _c.Prefs.Expert == expert) return;
+                _c.Prefs.Expert = expert;
+                _modeSimple.IsChecked = !expert;
+                _modeExpert.IsChecked = expert;
+                _c.ModeChanged?.Invoke();
+            };
+        }
+        BindMode(_modeSimple, false);
+        BindMode(_modeExpert, true);
+        ToolTip.SetTip(_modeSimple, "4 pages, plain words, technical details hidden");
+        ToolTip.SetTip(_modeExpert, "Every page, every trust option and all technical details");
         BindNotify(_notifyCrit, "critical");
         BindNotify(_notifyImp, "important");
         BindNotify(_notifyAll, "all");
@@ -433,9 +450,9 @@ public sealed class SettingsPage : UserControl
         ToolTip.SetTip(_themeDark, "Always dark");
         ToolTip.SetTip(_themeLight, "Always light");
 
-        ToolTip.SetTip(_notifyCrit, "Pop-ups only for critical alerts, \"Was this you?\" questions and sensor problems");
-        ToolTip.SetTip(_notifyImp, "Recommended: high and critical alerts, sign-in attacks and scan results you started");
-        ToolTip.SetTip(_notifyAll, "Also medium alerts and every scan result");
+        ToolTip.SetTip(_notifyCrit, "Only critical \"Act now\" alerts and \"Was this you?\" questions");
+        ToolTip.SetTip(_notifyImp, "Recommended: only \"Act now\" alerts and \"Was this you?\" questions");
+        ToolTip.SetTip(_notifyAll, "Also medium alerts, bans and every scan result");
 
         var themePills = new ChoiceGroup(_themeSystem, _themeDark, _themeLight);
         var notifyPills = new ChoiceGroup(_notifyCrit, _notifyImp, _notifyAll);
@@ -456,7 +473,9 @@ public sealed class SettingsPage : UserControl
 
         SyncYou();
         return Section("", "Just for you", "Only you. Applies at once.",
-            Row("Notify me about", notifyPills, "Which alerts pop up. Critical alerts and \"Was this you?\" questions always do. Every alert is still listed in its tab.",
+            Row("Show", new ChoiceGroup(_modeSimple, _modeExpert), "Simple: 4 pages and plain words. Expert: every page and all technical details.",
+                below: Ui.Btn("Open the Trusted list", "ghost small", () => _navigate?.Invoke("allowed", null)).Also(b => b.HorizontalAlignment = HorizontalAlignment.Left)),
+            Row("Notify me about", notifyPills, "Pop-ups only for \"Act now\" and \"Was this you?\". Everything else waits in the app.",
                 below: _learning),
             Row("Quiet while these run", quietBox, "While one of these runs (a game, a video call), pop-ups wait and you get one summary afterwards. Detection keeps running.",
                 f: _quietField, fill: true),
@@ -669,6 +688,8 @@ public sealed class SettingsPage : UserControl
 
     private void SyncYou()
     {
+        _modeSimple.IsChecked = !_c.Prefs.Expert;
+        _modeExpert.IsChecked = _c.Prefs.Expert;
         var lvl = _c.Prefs.NotifyLevel;
         _notifyCrit.IsChecked = lvl == "critical";
         _notifyImp.IsChecked = lvl != "critical" && lvl != "all";

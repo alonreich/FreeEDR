@@ -23,7 +23,7 @@ public class UiAudit13Tests
         Assert.Contains(acts, a => a.Kind == ActionKind.MarkReviewed && a.Label == "Ignore for now");
         var home = Src(@"src\Edr.Tray\Views\HomePage.cs");
         Assert.Contains("\"Ignore for now\"", home);
-        Assert.Contains("\"Don't suggest again\"", home);
+        Assert.Contains("\"Don't suggest again\"", Src(@"src\Edr.Tray\Views\DetailView.cs"));
         Assert.DoesNotContain("Keep showing", home + Src(@"src\Edr.Tray\Views\DetailView.cs"));
         Assert.Contains("new(\"Ignored for now\"", Src(@"src\Edr.Tray\MainWindow.axaml.cs"));
     }

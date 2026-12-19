@@ -27,7 +27,7 @@ public partial class MainWindow : Window
 
     public static readonly (string Key, string Label)[] Pages =
     [
-        ("home", "Home"), ("all", "All"), ("live", "Running programs"), ("malware", "Malware"), ("sigma", "Windows log check"), ("intrusion", "Network & sign-ins"),
+        ("home", "Home"), ("all", "Alerts"), ("live", "Running programs"), ("malware", "Malware"), ("sigma", "Windows log check"), ("intrusion", "Network & sign-ins"),
         ("updates", "Updates"), ("allowed", "Trusted"), ("settings", "Settings"),
     ];
 
@@ -70,7 +70,17 @@ public partial class MainWindow : Window
     private static IEnumerable<Row> OpenFirst(IEnumerable<Row> rows) =>
         rows.Where(r => !r.Muted).OrderByDescending(r => r.Pinned).ThenByDescending(r => r.NeedsYou).ThenBy(r => r.Verdict == Verdicts.Info);
 
-    public const string ReviewedEmpty = "Nothing ignored. Ignored alerts wait here and come back if they happen again.";
+    public const string ReviewedEmpty = "Nothing closed yet. Closed alerts wait here, each with its reason.";
+
+    public static readonly string[] SimplePages = ["home", "all", "updates", "settings"];
+
+    public static bool ShowsPage(string key, bool expert) => expert || SimplePages.Contains(key);
+
+    private void ApplyMode()
+    {
+        foreach (var (k, b) in _nav) b.IsVisible = ShowsPage(k, _c.Prefs.Expert);
+        RefreshPage();
+    }
 
     private ListPage ModulePage(Catalog.ModuleTab t)
     {
@@ -78,7 +88,7 @@ public partial class MainWindow : Window
         return new ListPage(_c, t.Name, t.What,
         [
             new("Open", () => OpenFirst(Rows(sec, 0)), $"Nothing open. {t.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("Ignored for now", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
+            new("History", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows(sec, 2), "Nothing trusted."),
             new("Blocked", () => Rows(sec, 1), "Nothing blocked."),
         ]);
@@ -153,7 +163,7 @@ public partial class MainWindow : Window
         _lists["intrusion"] = new ListPage(c, intrusion.Name, intrusion.What,
         [
             new("Open", () => OpenFirst(Rows("wail2ban", 0)), $"Nothing open. {intrusion.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("Ignored for now", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
+            new("History", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows("wail2ban", 2).Concat(VpnRows()), "Nothing trusted."),
             new("Blocked", () => Rows("wail2ban", 1), "Nothing blocked."),
         ], Directions, viewOf: DirectionOf);
@@ -168,10 +178,10 @@ public partial class MainWindow : Window
             new("Ignored for now", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing ignored."),
             new("Tools", () => [], "", () => ToolPanel.Build(c)),
         ]);
-        _activity = new ListPage(c, "All", "Every alert in one place.",
+        _activity = new ListPage(c, "Alerts", "Every alert in one place. Pick a part at the top to filter.",
         [
             new("Open", () => OpenFirst(Merge(0, "malware", "edr", "sigma", "wail2ban")), "Nothing open. FreeEDR keeps watching.", CountIf: r => r.NeedsYou),
-            new("Ignored for now", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
+            new("History", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Merge(2, "malware", "edr", "sigma", "wail2ban").Concat(VpnRows()), "Nothing trusted."),
             new("Blocked", () => Merge(1, "malware", "edr", "sigma", "wail2ban"), "Nothing blocked."),
             new("Messages", () => c.State.Model?.Messages ?? [], "No messages."),
@@ -179,6 +189,8 @@ public partial class MainWindow : Window
         _allowed = new AllowedPage(c);
         _settings = new SettingsPage(c, Navigate);
         c.IncidentRequested = r => IncidentWindow.Open(c, r, this);
+        c.ReviewRequested = () => ReviewWindow.Open(c, this);
+        c.ModeChanged = ApplyMode;
         c.ShowMessages = ShowMessages;
         c.Locations.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { if (IsVisible) RefreshPage(); });
         _snackTimer.Tick += (_, _) => { if (SnackHeld) _snackTimer.Stop(); else HideSnack(); };
@@ -208,6 +220,7 @@ public partial class MainWindow : Window
         RefreshBell();
         _zoom.Child = BuildLayout();
         Content = _zoom;
+        foreach (var (k, b) in _nav) b.IsVisible = ShowsPage(k, c.Prefs.Expert);
         ApplySize(c.Prefs.Size);
         c.Clipboard = () => Clipboard;
         if (c.Prefs.Window is { } w)
@@ -370,7 +383,7 @@ public partial class MainWindow : Window
         }
         if (m is not null)
         {
-            Badge("home", m.NeedsYou.Count, Palette.Danger, "need you");
+            Badge("home", m.NeedsYou.Count, Verdicts.Worst(m.NeedsYou) == Verdicts.Act ? Palette.Danger : Palette.Warn, "need you");
             _navCounts["all"] = m.NeedsYou.Count > 0 ? $"{m.NeedsYou.Count} need you" : "";
             foreach (var t in Catalog.Modules)
             {

@@ -205,7 +205,7 @@ public class QuietOutOfTheBoxTests
         var mb = new ModelBuilder(x, NoSigners.Instance);
         Assert.Contains("Example ISP", mb.ConfirmedNetwork(x.Events[1]));
         Assert.Null(mb.ConfirmedNetwork(x.Events[2]));
-        Assert.Contains("e.S(\"kind\") is not \"login\"", Src(@"src\Edr.Tray\App.axaml.cs"));
+        Assert.Contains("Clear.Pops(e, _c.RowOfEvent(e.S(\"id\")), _c.Prefs.NotifyLevel)", Src(@"src\Edr.Tray\App.axaml.cs"));
         Assert.Contains("ctx.Event(\"wail2ban\", \"Info\", $\"Account {user} was locked after wrong passwords typed at this PC\"", Src(@"src\Edr.Engine\Wail2Ban.cs"));
         Assert.Contains("Ps.Eq(alert.Str(\"kind\"), \"login\")) ip = alert.Str(\"ip\")", Src(@"src\Edr.Engine\NetWatch.cs"));
     }
@@ -233,7 +233,7 @@ public class QuietOutOfTheBoxTests
 
         x.Status = Rec.Parse("{\"installedAt\":\"2026-12-01T10:00:00\"}");
         Assert.False(Assert.Single(new ModelBuilder(x, NoSigners.Instance).Build().Sec["edr"].Rows[0]).Learned);
-        Assert.Contains("_c.State.Model?.Learned", Src(@"src\Edr.Tray\App.axaml.cs"));
+        Assert.Contains("Clear.WeekLine(threats, quiet, updates)", Src(@"src\Edr.Tray\Views\HomePage.cs"));
     }
 
     [Fact]

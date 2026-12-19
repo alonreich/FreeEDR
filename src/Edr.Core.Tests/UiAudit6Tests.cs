@@ -132,7 +132,7 @@ public class UiAudit6Tests
     public void Labels_use_one_word_per_idea()
     {
         var mw = Src(@"src\Edr.Tray\MainWindow.axaml.cs");
-        Assert.Contains("(\"all\", \"All\")", mw);
+        Assert.Contains("(\"all\", \"Alerts\")", mw);
         Assert.DoesNotContain("All Blades", mw);
         Assert.DoesNotContain("\"Whitelist\"", mw);
         Assert.DoesNotContain("\"Your allows\"", Src(@"src\Edr.Tray\Views\AllowedPage.cs"));

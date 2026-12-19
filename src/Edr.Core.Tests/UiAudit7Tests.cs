@@ -24,11 +24,9 @@ public class UiAudit7Tests
         var row = new Row { Kind = "event", Sec = "edr", Cols = [], Ev = ev, Group = [ev] };
         var (main, more) = ActionBuilder.MainChoices(Acts(row));
         Assert.True(main.Count <= 3);
-        Assert.Equal(ActionKind.MarkReviewed, main[0].Kind);
-        Assert.Equal("Ignore for now", main[0].Label);
-        Assert.Equal(ActionKind.Allow, main[1].Kind);
-        Assert.Equal("Help me decide", main[2].Label);
-        Assert.Contains(more, a => a.Kind == ActionKind.Flag);
+        Assert.Equal([ActionKind.Allow, ActionKind.Flag, ActionKind.MarkReviewed], main.Select(a => a.Kind));
+        Assert.Equal(["It's fine", "Block it", "Ask me later"], main.Select(a => Clear.Simple(a, main)));
+        Assert.Contains(more, a => a.Kind == ActionKind.ExplainForDummies);
 
         var login = R("""{"id":"2","blade":"wail2ban","kind":"login","ip":"203.0.113.9","title":"Successful login as a from 203.0.113.9 (public internet)","severity":"High"}""");
         var pinned = new Row { Kind = "event", Sec = "wail2ban", Cols = [], Ev = login, Group = [login], Pinned = true };

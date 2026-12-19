@@ -45,19 +45,12 @@ public sealed class HomePage : UserControl
         }
         if (Risky() is { } risky) items.Add(risky);
         if (UrgentFixesBanner() is { } fixes) items.Add(fixes);
-        if (m is not null && m.NeedsYou.Count > 0)
+        if (m is not null && m.NeedsYou.Count > 0 && _c.Prefs.Expert)
         {
             items.Add(Ui.T($"Needs you now ({m.NeedsYou.Count})", "h2"));
             items.Add(NeedsYou(m));
         }
-        if (_c.Notifier?.InLearningWeek == true && Ps.ToDate(s.Config.InstalledAt) is { } inst)
-        {
-            var left = Math.Max(1, 7 - (int)(DateTime.Now - inst).TotalDays);
-            items.Add(Banner("", Palette.Info, $"Learning week - {Ui.Plural(left, "day")} left",
-                "FreeEDR is learning what is normal on this PC. Until then it only pops up for critical alerts. Everything is still detected and listed."));
-        }
-        var suggestions = Suggestions();
-        if (suggestions is not null) items.Add(suggestions);
+        if (m is not null) items.Add(WeekCard(m));
         items.Add(More());
         var fp = string.Join("\n", items.Select(Ui.Fingerprint));
         if (fp == _shown && _root.Children.Count > 0) return;
@@ -120,6 +113,8 @@ public sealed class HomePage : UserControl
     private Control Hero(Overall ov, TrayModel? m)
     {
         var (level, title, sentence) = Light(m, _c.State.EngineAlive, ov.Key);
+        if (_c.Notifier?.InLearningWeek == true && Ps.ToDate(_c.State.Config.InstalledAt) is { } inst)
+            sentence += $" Learning week: {Ui.Plural(Math.Max(1, 7 - (int)(DateTime.Now - inst).TotalDays), "day")} left.";
         var color = level == Verdicts.Fyi ? Palette.Ok : Palette.ForDanger(level);
         var state = level == Verdicts.Fyi ? ShieldState.Protected : ShieldIcon.From(ov.Key);
         var img = new Image { Source = ShieldIcon.Bitmap(state, 96), Width = 44, Height = 44, VerticalAlignment = VerticalAlignment.Center };
@@ -132,10 +127,10 @@ public sealed class HomePage : UserControl
                 : Ui.Btn("Restart engine", "danger", () => _c.RestartEngine().Observe());
         else if (fixesFirst)
             action = Ui.Btn("Show me", "primary", () => _navigate("updates", null), tip: "Opens the urgent security fixes.");
-        else if (firstRow is { } first)
-        {
+        else if (firstRow is { } first && _c.Prefs.Expert)
             action = Ui.Btn("Show me", level == Verdicts.Fyi ? "small" : "primary", () => _c.IncidentRequested?.Invoke(first), tip: "Opens the most important alert.");
-        }
+        else if (firstRow is not null)
+            action = Ui.Btn(FixLabel(m!.NeedsYou.Count), level == Verdicts.Fyi ? "small" : "primary", () => _c.ReviewRequested?.Invoke(), tip: "One item at a time, with big buttons.");
         else
         {
             var scanning = _c.State.Status?.Child("scan")?.T("running") == true;
@@ -240,7 +235,7 @@ public sealed class HomePage : UserControl
         body.Margin = new Thickness(0, 0, 12, 0);
         body.VerticalAlignment = VerticalAlignment.Center;
         line.Children.Add(body);
-        var bar = new Border { Width = 3, Background = r.Pinned ? Palette.Warn : Palette.Danger };
+        var bar = new Border { Width = 3, Background = Palette.ForClear(Clear.Colour(r)) };
         var d = new DockPanel();
         DockPanel.SetDock(bar, Dock.Left);
         d.Children.Add(bar);
@@ -344,48 +339,25 @@ public sealed class HomePage : UserControl
         return Ui.Card(Ui.Stack(10, head, lines), "tile");
     }
 
-    private Control? Suggestions()
+    public static string FixLabel(int needs) => needs == 1 ? "Fix it" : $"Review {needs}";
+
+    public static (int Threats, int KeptQuiet, int Updates) Week(TrayModel m, PeriodSummary sum, DateTime now)
     {
-        var m = _c.State.Model;
-        if (m is null) return null;
-        var rows = new[] { "malware", "edr", "sigma" }.SelectMany(k => m.Sec[k].Rows[0])
-            .Where(r => r.Kind == "event" && r.Ev is not null && (_c.Insights.ShouldSuggest(r.Ev) || (!r.Muted && !r.Pinned && r.Group.Count >= Insights.NoisyAfter && !_c.Insights.IsDismissed(r.Ev))))
-            .OrderByDescending(r => r.Group.Count).Take(3).ToList();
-        var folders = ActionBuilder.CodeFolders(new[] { "edr", "sigma" }.SelectMany(k => m.Sec[k].Rows[0]).Where(r => r.Kind == "event" && !r.Pinned))
-            .Where(f => !_c.Insights.IsDismissed(CodeFolderKey(f.Folder))).Take(1).ToList();
-        if (rows.Count == 0 && folders.Count == 0) return null;
-        var list = Ui.Stack(10, Ui.Row(10, Ui.Icon("", 18, Palette.Accent), Ui.T("Suggestions", "h3")),
-            Ui.T("These keep coming back. Normal on this PC? Trust them so they stop.", "sub"));
-        foreach (var f in folders)
-        {
-            var trust = Ui.Btn("Trust this folder", "primary small", () => _c.Run(new TrayAction(ActionKind.TrustFolder, "", Arg: f.Folder), [f.Rows[0]]).Observe());
-            var keep = Ui.Btn("Don't suggest again", "ghost small", () => { _c.Insights.Dismiss(CodeFolderKey(f.Folder)); Refresh(); });
-            var line = new DockPanel();
-            var btns = Ui.Row(6, trust, keep);
-            DockPanel.SetDock(btns, Dock.Right);
-            line.Children.Add(btns);
-            line.Children.Add(Ui.Stack(1, Ui.T($"Your code folder: {f.Folder}", "h3"), Ui.T(CodeFolderText(f), "muted")));
-            list.Children.Add(line);
-        }
-        foreach (var r in rows)
-        {
-            var allow = Ui.Btn("Trust", "primary small", () => _c.Run(new TrayAction(ActionKind.Allow, ""), [r]).Observe());
-            var later = Ui.Btn("Ignore for now", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), [r]).Observe(), tip: "Hide it. It comes back if it happens again.");
-            var keep = Ui.Btn("Don't suggest again", "ghost small", () => { _c.Insights.Dismiss(r.Ev!); Refresh(); }, tip: "Stop suggesting to trust this. The alert itself still shows.");
-            var line = new DockPanel();
-            var btns = Ui.Row(6, allow, later, keep);
-            DockPanel.SetDock(btns, Dock.Right);
-            line.Children.Add(btns);
-            line.Children.Add(Ui.Stack(1, Ui.T(new RowItem(r).Title, "h3"), Ui.T(new RowItem(r).Subtitle, "muted")));
-            list.Children.Add(line);
-        }
-        return Ui.Card(list);
+        var threats = new[] { "malware", "edr", "sigma", "wail2ban" }.SelectMany(k => m.Sec[k].Rows[0]).Count(r => Clear.Colour(r) == Clear.Red);
+        var quiet = Math.Max(0, sum.Alerts - Math.Max(sum.Open, 0));
+        var updates = new[] { "cve", "apps" }.SelectMany(k => m.Sec[k].Rows.SelectMany(l => l))
+            .Count(r => r.Kind == "hist" && Ps.ToDate(r.Time) is { } t && t >= now.AddDays(-7));
+        return (threats, quiet, updates);
     }
 
-    public static string CodeFolderKey(string folder) => $"codefolder|{folder}";
-
-    public static string CodeFolderText(ActionBuilder.CodeFolder f) =>
-        $"{f.Rows.Count} alerts come from programs you build here" + (f.Projects.Count > 0 ? $" ({string.Join(", ", f.Projects.Take(4))}{(f.Projects.Count > 4 ? ", ..." : "")})" : "") + ". Malware checks and Defender still run.";
+    private Control WeekCard(TrayModel m)
+    {
+        var now = DateTime.Now;
+        var (threats, quiet, updates) = Week(m, PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now, _c.IsOpenEvent()), now);
+        var color = threats > 0 ? Palette.Danger : Palette.Ok;
+        var text = Ui.T(Clear.WeekLine(threats, quiet, updates), "sub").Also(t => { t.VerticalAlignment = VerticalAlignment.Center; t.TextWrapping = TextWrapping.Wrap; });
+        return Ui.Card(Ui.Row(10, Ui.Dot(color, 10), text));
+    }
 
     private Control Weekly()
     {

@@ -67,15 +67,14 @@ public sealed class IncidentWindow : Window
         var pills = new WrapPanel();
         void Pill(Border p) { p.Margin = new Thickness(0, 0, 6, 4); pills.Children.Add(p); }
         var danger = Verdicts.Danger(_row);
-        if (danger.Label.Length > 0) Pill(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)));
-        if (_row.Muted) Pill(Ui.Pill("Ignored", Palette.Muted));
+        if (danger.Label.Length > 0) Pill(Ui.Pill(danger.Label, Palette.PillOf(_row)));
+        if (_row.Muted) Pill(Ui.Pill(Clear.HistoryReason(_row), Palette.Muted));
         foreach (var by in _row.SeenBy.DefaultIfEmpty(Catalog.Module(e.S("blade")).Name)) Pill(Ui.Pill(by, Palette.Accent));
         var count = _row.Group.Count + _row.Related.Count;
         var when = Ui.When(ModelBuilder.WhenOf(e)) + (count > 1 ? $"  ·  seen {count} times" : "") +
                    (ModelBuilder.NoticedLate(e) is { Length: > 0 } late ? $"  ·  {late}" : "");
         var title = _row.PlainTitle.Length > 0 ? _row.PlainTitle : e.S("title");
-        var body = Ui.Stack(4, pills, Ui.T(title, "h1"), Ui.T(when, "muted"));
-        if (_row.VerdictWhy.Length > 0) body.Children.Add(Ui.T(_row.VerdictWhy, "sub"));
+        var body = Ui.Stack(4, pills, Ui.T(title, "h1"), Ui.T(when, "muted"), Ui.ThreeLines(_row).Also(t => t.Margin = new Thickness(0, 6, 0, 0)));
         return new Border { Padding = new Thickness(20, 16, 20, 4), Child = body };
     }
 

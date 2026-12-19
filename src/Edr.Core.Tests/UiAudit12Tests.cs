@@ -57,9 +57,8 @@ public class UiAudit12Tests
         }
         finally { ActionBuilder.IsProjectFolder = old; }
         var home = Src(@"src\Edr.Tray\Views\HomePage.cs");
-        Assert.Contains("ActionBuilder.CodeFolders(", home);
-        Assert.Contains("\"Trust this folder\"", home);
-        Assert.Contains("Your code folder: {f.Folder}", home);
+        Assert.DoesNotContain("ActionBuilder.CodeFolders(", home);
+        Assert.DoesNotContain("\"Trust this folder\"", home);
     }
 
     [Fact]

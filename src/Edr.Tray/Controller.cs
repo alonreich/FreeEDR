@@ -58,6 +58,8 @@ public sealed class Controller
     }
 
     public Action? ShowMessages { get; set; }
+    public Action? ModeChanged { get; set; }
+    public Action? ReviewRequested { get; set; }
 
     public void Say(string msg, bool error = false, string? actionLabel = null, Action? action = null)
     {
@@ -311,7 +313,7 @@ public sealed class Controller
                 var evs = EventsOf(same);
                 foreach (var e in evs) Insights.CountReview(e);
                 State.SetReviewed(evs, true);
-                Say(a.Kind == ActionKind.ItWasMe ? "Thanks - marked as yours." : "Ignored for now. It comes back if it happens again.", false, "Undo", () =>
+                Say(a.Kind == ActionKind.ItWasMe ? "Thanks - marked as yours." : "Moved to History. It comes back if it happens again.", false, "Undo", () =>
                 {
                     foreach (var e in evs) Insights.UncountReview(e);
                     State.SetReviewed(evs, false);

@@ -4,6 +4,8 @@ Read for: knowing what is already broken or pending before you start, so you do 
 file when you close or open an item. Closed audit findings: [DECISIONS.md](DECISIONS.md) §11.
 
 ## Test bundle
+* **Clear UI (2026-12-19)**, after `dev_build.cmd`, not installed: `TEST RESULT: OK  pass=903 fail=0 warn=2 skip=1`, same
+  two WARNs as below.
 * **Quiet out of the box (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned + H5; the tray link needs `vswhere.exe` on
   PATH), not installed: `TEST RESULT: OK  pass=894 fail=0 warn=2 skip=1`. WARNs: installed build older than the repository
   build; the noise check counts MSBuild / PowerShell alerts recorded before these rules.
@@ -35,6 +37,7 @@ file when you close or open an item. Closed audit findings: [DECISIONS.md](DECIS
 ## Built, not installed (details: [DECISIONS.md](DECISIONS.md) §11; tests named per round)
 | Round (date) | Tests | Still to verify on an install / live |
 |---|---|---|
+| Clear UI (12-19): Simple/Expert mode, 4 tabs, three lines per alert, It's fine / Block it / Ask me later, one colour rule, History reasons, review mode, week line, pop-ups only for Act now and questions | `ClearUiTests` | Simple mode on a real screen, review mode with live alerts, no weekly toast after 7 days |
 | Quiet out of the box (12-19): Sigma twins, Run-key value memory, CISA known-exploited fixes, learning week, auto-close, owner-matched sign-ins, broad-trust expiry, Edge/Office/Google updater profiles | `QuietOutOfTheBoxTests` | the CISA list download as SYSTEM (`data\kev-ids.txt`), no Sigma twin after a real MSBuild connection, one Edge AutoLaunch alert at most, the learning-week toast count, a broad trust removed after 30 unused days |
 | Security hygiene (11-13), QA 5 (11-14), QA 6 (11-15) | `SecurityHygieneTests`, `QaRound5Tests`, `QaRound6Tests` | - |
 | Architecture audit 1 (11-15) | `ArchitectureAuditTests` | a real install/repair ACL pass, bans through the firewall worker, the sandboxed yarac64 precompile |

@@ -73,6 +73,7 @@ public static class ActionBuilder
         if (First(ActionKind.ItWasMe) is { } me) { Take(me); Take(First(ActionKind.Flag)); }
         else if (First(ActionKind.LimitRdp) is { } limit) { Take(limit); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(First(ActionKind.CloseDoor)); }
         else if (First(ActionKind.CloseDoor) is { } close) { Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); Take(close); }
+        else if (First(ActionKind.Flag) is { } flag && First(ActionKind.MarkReviewed) is { } later && First(ActionKind.TrustApp, ActionKind.Allow) is { } fine) { Take(fine); Take(flag); Take(later); }
         else if (First(ActionKind.TrustApp) is { } app) { Take(app); Take(First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed)); }
         else if (First(ActionKind.MarkReviewed, ActionKind.MarkUnreviewed) is { } ignore) { Take(ignore); Take(First(ActionKind.Allow)); }
         foreach (var a in acts.Where(a => a.Primary && a.Enabled)) { if (main.Count >= 2) break; Take(a); }

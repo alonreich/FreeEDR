@@ -53,12 +53,19 @@ antivirus. The one part that acts is **Wail2Ban**: it blocks computers that keep
   next sign-in or until you open FreeEDR from the Start menu; the engine keeps detecting). Pausing detection itself is on Home ▸ More.
 
 ## 2. The dashboard
-One tab per part across the top: **Home · All · Running programs · Malware · Windows log check · Network & sign-ins ·
-Updates · Trusted · Settings**. A red badge counts what **needs you** in that part; *Updates* counts waiting
-updates (grey). Every part has the same four lists: **Open** (what is new, what needs you first), **Ignored for now** (alerts
-you dismissed; one comes back to Open if it happens again), **Trusted** (what you trusted; select one and press *Untrust*)
-and **Blocked**. Good things are always *Trusted*, bad things are always *Blocked*. **All** shows the same lists for every part together, plus
-**Messages** (FreeEDR's own: scans, health, audit trail).
+**Simple** mode (the default) has 4 tabs: **Home · Alerts · Updates · Settings**. **Expert** mode (Settings ▸ Just for
+you ▸ *Show*) adds **Running programs · Malware · Windows log check · Network & sign-ins · Trusted** and all technical
+details; in Simple mode *Open the Trusted list* is in Settings. One colour rule everywhere: **red** = act now, **yellow**
+= a question for you, **blue** = an update, **grey** = history. Every part has the same four lists: **Open** (what needs
+you first), **History** (closed alerts, each with its reason: *You ignored*, *Learned* or *Closed by itself*; one comes back
+to Open if it happens again), **Trusted** (select one and press *Untrust*) and **Blocked**. **Alerts** shows the same
+lists for every part together, plus **Messages** (FreeEDR's own: scans, health, audit trail).
+* Every alert starts with three lines: **What happened**, **Is it dangerous?** (Safe, Unsure or Dangerous) and **What to
+  do**. Normal alerts have three big buttons: **It's fine** (trust it), **Block it** and **Ask me later**; the rest is
+  under *More options* (Expert mode shows the exact trust names).
+* Home shows one coloured light, one sentence and one button. With several items, **Review N** goes through them one at
+  a time (*2 of 5*), then says **All clear**. Below it: *This week: N threats, N normal things kept quiet, N updates
+  installed*.
 
 **The same few words everywhere:**
 
@@ -113,8 +120,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   entry again is not reported again. Alerts with no repeat for 7 days close by themselves. Sign-ins: one *Yes, it was me*
   covers that account from the same network (/24, or nearby addresses of the same internet provider) for 30 days,
   sign-ins through your VPN gateway and accounts locked by wrong passwords typed at this PC are only for your information.
-  **Your code folder**: when several alerts come from programs you build (for example under `C:\Source\` or another
-  folder holding your projects), Home suggests trusting that one folder. Select rows: the **details pane** shows *What
+  Select rows: the **details pane** shows *What
   happened* (program, did, on), the verdict and why, *Caught by*, **Open full
   incident**, the main buttons, *More options* (other ways to trust, Defender scan, VirusTotal, file location, copy), *What
   happened*, *What to do* and a folded *Technical details*. Double-click a row to open the incident.
@@ -201,8 +207,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
   **Risky** with the reason. Home shows them with *Show*, *Keep them* (you made them on purpose: Home stops warning,
   they stay marked Risky under Trusted) and *Untrust all*. A trust you chose after the risk warning, or from *Trust this
   folder*, is kept without asking again.
-* **Suggestions** on Home: *Trust* (stop this alert for good), *Ignore for now* (hide it until it happens again) or
-  *Don't suggest again* (keep the alert, stop the suggestion). *Your week* shows how many alerts are still left for you
+* An alert you closed 3 times, or that came back 3 times, suggests *It's fine* in review mode and the details pane;
+  *Don't suggest again* stops the suggestion. Home ▸ More ▸ *Your week* shows how many alerts are still left for you
   out of all recorded. A part with nothing that needs you says *nothing needs you (N for your information)*. A
   trusted-app switch you flipped but did not apply is marked *Changed - press Apply changes*.
 * Every trust, block and *Ignore for now* shows **Undo** in the message at the bottom for a few seconds.
@@ -312,11 +318,11 @@ switch differs from what is applied; one confirmation, one administrator prompt)
   itself if needed, pastes the question and presses Enter - also when the site turns a long question into an attached
   file. Leave the browser in front for a moment. If you are signed out, the page does not load within a minute or you
   switch windows, nothing is typed, the message says which, and the question stays on the clipboard (Ctrl+V, Enter).
-* **Settings ▸ Notify me about** (this account only): *Critical only* · *Important (recommended)* (default: high and
-  critical detections, sign-in attacks, scans you started) · *All alerts* (also medium alerts and every scan result). "Was this
-  you?" questions, sensor problems and tool updates always notify.
+* **Settings ▸ Notify me about** (this account only): *Critical only* · *Important (recommended)* (default: only *Act
+  now* alerts and "Was this you?" questions) · *All alerts* (also medium alerts, bans and every scan result). Engine and
+  sensor problems always notify. Everything else waits in the app.
 * **Learning week**: for 7 days after the install only critical alerts (and "Was this you?") notify, and what signed
-  programs normally do is learned and kept quiet; then one summary says how much was learned.
+  programs normally do is learned and kept quiet; Home's week line counts it.
 * Bursts: at most 3 per minute; the rest arrive as one "N more alerts" notification.
 * **Quiet mode**: while a program from *Settings ▸ Just for you ▸ Quiet while these run* runs (default: Fortnite),
   notifications wait; you get one summary afterwards. Each account has its own list (no administrator prompt).

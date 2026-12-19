@@ -55,7 +55,7 @@ public sealed class DetailView : Border
         var pills = new WrapPanel();
         var sev = item.Severity;
         var danger = Verdicts.Danger(r);
-        var plain = rows.Count == 1 ? Plain(r) : null;
+        var plain = rows.Count == 1 && r.Kind is "event" or "fail" or "defender" or "cve" or "app" ? Ui.ThreeLines(r) : null;
         if (plain is null)
         {
             if (danger.Label.Length > 0) pills.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
@@ -70,7 +70,7 @@ public sealed class DetailView : Border
         if (plain is null && rows.Count == 1 && r.VerdictWhy.Length > 0 && !r.Muted) header.Children.Add(Ui.T(r.VerdictWhy, "sub"));
         if (rows.Count == 1 && e is not null && _c.EnforcedFor(e.S("id")) is { } enforced)
             header.Children.Add(Ui.Row(6, Ui.Pill("Stopped by Enforce", Palette.Danger), Ui.T(enforced.S("detail"), "muted").Also(t => t.TextWrapping = TextWrapping.Wrap)));
-        if (e is not null)
+        if (e is not null && _c.Prefs.Expert)
         {
             var tags = Ui.Row(6, Ui.T("Caught by", "muted"), Ui.ModuleTag(e.S("blade")));
             foreach (var rel in r.Related.Select(x => x.S("blade")).Distinct()) tags.Children.Add(Ui.ModuleTag(rel));
@@ -79,7 +79,7 @@ public sealed class DetailView : Border
         root.Children.Add(header);
         if (rows.Count == 1 && e is not null && Story.Of(e) is { } story)
             root.Children.Add(Section("\uE946", "What happened", StoryView(story)));
-        if (rows.Count == 1 && e is not null && r.Kind is "event" or "defender" or "fail" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
+        if (rows.Count == 1 && e is not null && _c.Prefs.Expert && r.Kind is "event" or "defender" or "fail" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
             root.Children.Add(Section("\uE8B7", "Who started it", ChainView(lineage, e, _c.ParentNameOf(e))));
 
         if (rows.Count == 1 && e is not null && r.Kind == "event" && _c.Insights.ShouldSuggest(e))
@@ -121,7 +121,7 @@ public sealed class DetailView : Border
         var key = facts.Where(f => !f.Technical).ToList();
         var tech = facts.Where(f => f.Technical).ToList();
         if (key.Count > 0) root.Children.Add(Section("\uE946", "Details", FactGrid(key)));
-        if (tech.Count > 0)
+        if (tech.Count > 0 && _c.Prefs.Expert)
         {
             var exp = new Expander
             {
@@ -140,20 +140,6 @@ public sealed class DetailView : Border
         _shownFp = fp;
         _scroll.Content = root;
         if (sameSelection) Dispatcher.UIThread.Post(() => _scroll.Offset = offset, DispatcherPriority.Background);
-    }
-
-    private static Control? Plain(Row r)
-    {
-        if (r.Kind is not ("event" or "fail" or "defender")) return null;
-        var danger = Verdicts.Danger(r);
-        var (glyph, label, color) = r.Muted ? ("\u2714", "Ignored", (IBrush)Palette.Muted)
-            : danger.Level == Verdicts.Act ? ("\u26D4", danger.Label, Palette.Danger)
-            : danger.Level == Verdicts.Check ? ("\u26A0", danger.Label, Palette.Warn)
-            : ("\u2139", danger.Label.Length > 0 ? danger.Label : "FYI", Palette.Info);
-        var why = r.VerdictWhy.Length > 0 && !r.Muted ? r.VerdictWhy : r.Muted ? "It comes back if it happens again." : "";
-        var body = Ui.Stack(2, Ui.Row(8, Ui.T(glyph, "", 16, color), Ui.T(label, "h3", null, color)));
-        if (why.Length > 0) body.Children.Add(Ui.T(why, "muted").Also(t => t.TextWrapping = TextWrapping.Wrap));
-        return new Border { Classes = { "banner" }, Background = Palette.Tint(color, 0x1C), BorderBrush = Palette.Tint(color, 0x60), Padding = new Thickness(12, 8), Child = body };
     }
 
     public static Control ChainView(IReadOnlyList<(string Path, string Pid)> lineage, Rec? e = null, string parentGuess = "")

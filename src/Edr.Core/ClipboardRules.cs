@@ -49,16 +49,16 @@ public static partial class ClipboardRules
 
     public static readonly Dictionary<string, (string What, string Do)> Hints = new(StringComparer.Ordinal)
     {
-        [FakeVerification] = ("You copied (or a web page copied for you) a command dressed up as a robot or CAPTCHA check. Fake verification pages ask you to press Win+R or open PowerShell and paste it; it installs malware.",
-            "Do not paste it anywhere. Close the web page. If you already ran it: disconnect from the network, run a full Microsoft Defender scan and change your passwords from another device."),
-        [DownloadAndRun] = ("The copied text is a command that downloads something from the internet and runs it straight away. Web pages that tell you to paste such a command into Win+R, a terminal or PowerShell are a common way to install malware.",
-            "Only run it if you copied it yourself from a source you trust (for example an official installer page). If a web page put it on your clipboard or asked you to paste it, do not run it."),
-        [HiddenPowerShell] = ("The copied text starts PowerShell hidden or with an encoded (unreadable) command. Malware uses this so you cannot see what you are running.",
-            "Do not run it. Legitimate instructions rarely ask you to paste hidden or encoded commands."),
-        [ScriptHost] = ("The copied text uses a built-in Windows tool (mshta, rundll32, regsvr32, certutil, bitsadmin, msiexec) to fetch and run something from the internet - a well-known malware trick.",
-            "Do not run it unless you know exactly what it does and where it comes from."),
-        [AddressSwap] = ("A payment address you copied (a crypto wallet or a bank account IBAN) was replaced on the clipboard by a different one, by a program other than the window you were using. Clipboard-hijacking malware does this so your payment goes to the attacker.",
-            "Do not paste or send to the address. Check the address character by character against the original, run a full Microsoft Defender scan, and look at the program named below."),
+        [FakeVerification] = ("You copied a command dressed up as a robot check. Fake check pages ask you to paste it. It installs malware.",
+            "Do not paste it anywhere. Close the web page. Already ran it? Unplug the network and run a full Defender scan."),
+        [DownloadAndRun] = ("The copied command downloads something and runs it at once. Pages that ask you to paste this often spread malware.",
+            "Run it only if you copied it from a source you trust. A web page asked you to paste it? Do not run it."),
+        [HiddenPowerShell] = ("The copied command runs PowerShell hidden or encoded. Malware hides what you run this way.",
+            "Do not run it. Real instructions rarely use hidden commands."),
+        [ScriptHost] = ("The copied command makes a Windows tool fetch and run online code. This is a well-known malware trick.",
+            "Do not run it unless you know exactly what it does."),
+        [AddressSwap] = ("A payment address you copied was swapped for another one. Clipboard malware does this to steal payments.",
+            "Do not send to that address. Compare it with the original. Run a full Microsoft Defender scan."),
     };
 
     public static readonly string[] RuleNames = [.. Severity.Keys];

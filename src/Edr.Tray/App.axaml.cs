@@ -112,7 +112,6 @@ public partial class App : Application
             _c.Updater.Tick();
             _c.AutoUpdates();
             if (_deferredShow is { } d && !Edr.Core.Native.Win32.IsSessionLocked()) { _deferredShow = null; ShowDashboard(d.Page, d.Select); }
-            WeeklyAndLearning();
             UpdateTray();
             if (rebuilt && _window is { IsVisible: true }) _window.RefreshAll();
         }
@@ -147,29 +146,6 @@ public partial class App : Application
         return line is null ? fallback : line.Length > 180 ? line[..177] + "..." : line;
     }
 
-    private void WeeklyAndLearning()
-    {
-        if (_c?.Notifier is null || !_c.State.EngineAlive) return;
-        var now = DateTime.Now;
-        if (Ps.ToDate(_c.State.Config.InstalledAt) is { } inst && now - inst >= TimeSpan.FromDays(7) && !_c.Prefs.LearningSummaryShown)
-        {
-            _c.Prefs.LearningSummaryShown = true;
-            var s = PeriodSummary.Compute(_c.State.Inputs.Events, inst, now, _c.IsOpenEvent());
-            var learned = _c.State.Model?.Learned ?? 0;
-            _c.Notifier.Show("Learning week finished",
-                (learned > 0 ? $"FreeEDR learned {learned} normal thing{(learned == 1 ? "" : "s")} done by signed programs and keeps them quiet. " : "") + $"{s.OneLine} Review them under Everything.",
-                "page|all", [("Review", "page|all"), ("Open FreeEDR", "page|home")]);
-            _c.Prefs.LastWeeklySummary = now.ToString("s");
-            return;
-        }
-        var last = Ps.ToDate(_c.Prefs.LastWeeklySummary);
-        if (last is null) { _c.Prefs.LastWeeklySummary = now.ToString("s"); return; }
-        if (now - last.Value < TimeSpan.FromDays(7)) return;
-        _c.Prefs.LastWeeklySummary = now.ToString("s");
-        var sum = PeriodSummary.Compute(_c.State.Inputs.Events, now.AddDays(-7), now, _c.IsOpenEvent());
-        _c.Notifier.Show("Your FreeEDR week", sum.OneLine, "page|home", [("See the summary", "page|home")]);
-    }
-
     private void UpdateTray()
     {
         if (_tray is null || _c is null) return;
@@ -201,9 +177,8 @@ public partial class App : Application
 
     private bool IsQuiet(Edr.Core.Rec e)
     {
-        if (_c is null || e.S("blade") is "system") return false;
-        if (e.S("blade") is "wail2ban" && e.S("kind") is not "login") return false;
-        return _c.RowOfEvent(e.S("id")) is { } r && !r.Pinned && (r.Muted || r.List == 2 || r.Verdict is Edr.Core.Verdicts.ProbablyFine or Edr.Core.Verdicts.Info);
+        if (_c is null) return false;
+        return !Edr.Core.Clear.Pops(e, _c.RowOfEvent(e.S("id")), _c.Prefs.NotifyLevel);
     }
 
     private static NativeMenuItem Item(string text, Action a, bool enabled = true)

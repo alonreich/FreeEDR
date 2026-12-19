@@ -84,6 +84,10 @@ public static class Palette
 
     public static IBrush ForDanger(string level) => level switch { Verdicts.Act => Danger, Verdicts.Check => Warn, Verdicts.Fyi => Info, _ => Line };
 
+    public static IBrush ForClear(string colour) => colour switch { Clear.Red => Danger, Clear.Yellow => Warn, Clear.Blue => Info, Clear.Grey => Muted, _ => Line };
+
+    public static IBrush PillOf(Row r) => Clear.Colour(r) is { Length: > 0 } c ? ForClear(c) : Muted;
+
     public static IBrush ForModule(string? blade) => (blade ?? "").ToLowerInvariant() switch
     {
         "realtime" or "clipboard" => ModLive, "ioc" or "yara" or "sweep" => ModMalware, "defender" => ModDefender,
@@ -151,6 +155,31 @@ public static class Ui
     }
 
     public static Border Dot(IBrush color, double size = 10) => new() { Width = size, Height = size, CornerRadius = new CornerRadius(size / 2), Background = color, VerticalAlignment = VerticalAlignment.Center };
+
+    public static Control ThreeLines(Row r, bool big = false)
+    {
+        var (what, danger, todo) = Clear.ThreeLines(r);
+        var color = danger == Clear.Dangerous ? Palette.Danger : danger == Clear.Unsure ? Palette.Warn : Palette.Ok;
+        var size = big ? 15.0 : 13.0;
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+        void Line(int row, string label, string value, IBrush? fg, FontWeight weight)
+        {
+            var l = T(label, "muted", size - 1);
+            l.Margin = new Thickness(0, 3, 14, 3);
+            var v = T(value, "", size, fg ?? Palette.Text, weight);
+            v.TextWrapping = TextWrapping.Wrap;
+            v.Margin = new Thickness(0, 3);
+            Grid.SetRow(l, row); Grid.SetRow(v, row); Grid.SetColumn(v, 1);
+            grid.Children.Add(l); grid.Children.Add(v);
+        }
+        Line(0, "What happened", what, null, FontWeight.SemiBold);
+        Line(1, "Is it dangerous?", danger, color, FontWeight.Bold);
+        Line(2, "What to do", todo, null, FontWeight.SemiBold);
+        var body = Stack(6, grid);
+        if (r.VerdictWhy.Length > 0 && !r.Muted) body.Children.Add(T(r.VerdictWhy, "muted").Also(t => t.TextWrapping = TextWrapping.Wrap));
+        Avalonia.Automation.AutomationProperties.SetName(body, $"What happened: {what} Is it dangerous: {danger}. What to do: {todo}");
+        return new Border { Classes = { "banner" }, Background = Palette.Tint(color, 0x16), BorderBrush = Palette.Tint(color, 0x60), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10), Child = body };
+    }
 
     public static StackPanel Stack(double spacing = 10, params Control[] children)
     {
@@ -351,7 +380,7 @@ public sealed class RowItem(Row row)
     }
 
     public string SpokenName =>
-        string.Join(", ", new[] { Verdicts.Danger(Row).Label, Row.Muted && Row.Kind is "event" or "fail" ? "Ignored" : "", Title, Subtitle, Ui.When(Time) }
+        string.Join(", ", new[] { Verdicts.Danger(Row).Label, Row.Muted && Row.Kind is "event" or "fail" ? Clear.HistoryReason(Row) : "", Title, Subtitle, Ui.When(Time) }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
     public string Verdict => Row.Muted ? "" : Row.Verdict;
@@ -414,13 +443,11 @@ public sealed class RowView : Border
         var blade = it.Row.Ev?.S("blade");
         _tag.Content = _showTag && blade is { Length: > 0 } && it.Row.Kind is "event" or "fail" or "defender" or "cve" or "sys" ? Ui.ModuleTag(blade) : null;
         _tag.IsVisible = _tag.Content is not null;
-        var sev = it.Severity;
-        var verdict = it.Verdict;
         var danger = Verdicts.Danger(it.Row);
-        _bar.Background = danger.Level.Length > 0 ? Palette.ForDanger(danger.Level) : sev.Length > 0 ? Palette.ForSeverity(sev) : Palette.Line;
+        _bar.Background = Palette.ForClear(Clear.Colour(it.Row));
         _badges.Children.Clear();
-        if (danger.Label.Length > 0) _badges.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)));
-        if (it.Row.Muted && it.Row.Kind is "event" or "fail") _badges.Children.Add(Ui.Pill("Ignored", Palette.Muted));
+        if (danger.Label.Length > 0) _badges.Children.Add(Ui.Pill(danger.Label, Palette.PillOf(it.Row)));
+        if (it.Row.Muted && it.Row.Kind is "event" or "fail") _badges.Children.Add(Ui.Pill(Clear.HistoryReason(it.Row), Palette.Muted));
         if (it.Row.Kind == "excl" && it.Row.Entry?.T("profile") == true) _badges.Children.Add(Ui.Pill("Trusted app", Palette.Ok));
         if (it.Row.Kind == "excl" && it.Row.Risk.Length > 0) _badges.Children.Add(Ui.Pill("Risky", Palette.Danger));
         if (it.Row.Kind == "vpn") _badges.Children.Add(Ui.Pill("VPN", Palette.Ok));

@@ -29,7 +29,8 @@ public static class ActionBar
                 ActionKind.CheckIpReputation => $"Opens AbuseIPDB and VirusTotal for {a.Arg}: abuse reports, network owner (ISP), country and vendor verdicts",
                 _ => null,
             };
-            var b = Ui.Btn(a.Label, cls + " small", () => Go(a).Observe(), icon: icon?.Invoke(a.Kind), tip: tip);
+            var label = c.Prefs.Expert ? a.Label : Clear.Simple(a, main);
+            var b = Ui.Btn(label, cls + " small", () => Go(a).Observe(), icon: icon?.Invoke(a.Kind), tip: tip ?? (label != a.Label ? a.Label : null));
             b.IsEnabled = c.CanRun(a);
             b.Margin = new Thickness(0, 0, 6, 6);
             wrap.Children.Add(b);
