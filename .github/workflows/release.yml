@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  KEEP: "5"
+  KEEP: "10"
   MARKER: "<!-- freeedr-release-workflow: verified -->"
   INPUT_VERSION: ${{ inputs.version }}
   DRY_RUN: ${{ inputs.dry_run }}
@@ -331,7 +331,7 @@ jobs:
           if ($LASTEXITCODE) { Write-Warning "could not remove $env:STAGING (the release is published; delete the branch by hand)" }
           exit 0
 
-      - name: Keep installers of the five newest verified releases only (tags, notes and history stay)
+      - name: Keep the ten newest verified releases only (older releases and their tags are deleted)
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -342,13 +342,11 @@ jobs:
           foreach ($r in $all | Where-Object { -not "$($_.body)".Contains($env:MARKER) }) { Write-Warning "$($r.tag_name) was not published by this workflow: left as it is and not counted" }
           if (-not ($verified | Select-Object -First 1 | Where-Object tag_name -eq "v$env:VERSION")) { throw "the new release is not the newest verified one: nothing is removed" }
           foreach ($r in $verified | Select-Object -Skip ([int]$env:KEEP)) {
-            foreach ($a in $r.assets | Where-Object { $_.name -like 'FreeEDR-Setup*' -or $_.name -like 'FreeEDR-Update*' }) {
-              Write-Host "Removing $($a.name) from $($r.tag_name) (older than the $env:KEEP newest verified releases)"
-              gh release delete-asset $r.tag_name $a.name -y
-              if ($LASTEXITCODE) { Write-Warning "could not remove $($a.name) from $($r.tag_name); the next release tries again" }
-            }
+            Write-Host "Deleting $($r.tag_name) and its tag (older than the $env:KEEP newest verified releases)"
+            gh release delete $r.tag_name --yes --cleanup-tag
+            if ($LASTEXITCODE) { Write-Warning "could not delete $($r.tag_name); the next release tries again" }
           }
-          Write-Host "Installers kept: $(($verified | Select-Object -First ([int]$env:KEEP) | ForEach-Object tag_name) -join ', ')"
+          Write-Host "Releases kept: $(($verified | Select-Object -First ([int]$env:KEEP) | ForEach-Object tag_name) -join ', ')"
           exit 0
 
       - name: Clean up an unfinished release (failed or cancelled)

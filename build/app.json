@@ -3,7 +3,9 @@
   "orchestrator": "build/RepoBuild/RepoBuild.csproj",
   "version": { "scheme": "calver", "files": [] },
   "changelog": { "path": "docs/CHANGELOG.md", "pending": "Unreleased", "promote": false },
-  "checks": [],
+  "checks": [
+    { "title": "Unit tests", "run": ["cmd", "/c", "cd /d src && dotnet test --project Edr.Core.Tests -c Release"] }
+  ],
   "clean": [],
   "outputDir": "compiled",
   "build": [

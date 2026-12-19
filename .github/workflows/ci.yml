@@ -1,24 +1,52 @@
+# Shared CI: the same file in every project. Edit it only in Sanitization/docs/ci, then run developer_tools/Sync-Projects.ps1.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    runs-on: windows-2025
-    timeout-minutes: 30
+  checks:
+    name: Every check of build/app.json
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: ${{ hashFiles('**/*.csproj') != '' }}
         with:
-          global-json-file: src/global.json
-      - name: Unit tests
-        working-directory: src
-        run: dotnet test --project Edr.Core.Tests -c Release
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+
+      - name: Run the checks (the same ones developer_tools\Run_Tests.cmd runs on the PC)
+        shell: pwsh
+        env:
+          CI: 'true'
+          DOTNET_NOLOGO: '1'
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+        run: |
+          $repo = (Get-Location).Path
+          $checks = @((Get-Content build/app.json -Raw | ConvertFrom-Json).checks | Where-Object { $_ -and $_.run -and (-not $_.when -or $_.when -in 'always', 'ci') })
+          if ($checks.Count -eq 0) { Write-Host 'build/app.json has no checks.'; exit 0 }
+          $failed = @()
+          foreach ($c in $checks) {
+            $run = @($c.run | ForEach-Object { "$_".Replace('{repo}', $repo).Replace('{version}', '0.0.1') })
+            Write-Host "::group::$($c.title)"
+            & $run[0] @($run | Select-Object -Skip 1)
+            $code = $LASTEXITCODE
+            Write-Host '::endgroup::'
+            if ($code -ne 0) { Write-Host "::error::FAILED: $($c.title) (exit $code)"; $failed += $c.title } else { Write-Host "passed: $($c.title)" }
+          }
+          if ($failed.Count -gt 0) { exit 1 }
