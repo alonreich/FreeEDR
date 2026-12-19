@@ -61,7 +61,7 @@ you first), **History** (closed alerts, each with its reason: *You ignored*, *Le
 to Open if it happens again), **Trusted** (select one and press *Untrust*) and **Blocked**. **Alerts** shows the same
 lists for every part together, plus **Messages** (FreeEDR's own: scans, health, audit trail).
 * Every alert starts with three lines: **What happened**, **Is it dangerous?** (Safe, Unsure or Dangerous) and **What to
-  do**. Normal alerts have three big buttons: **It's fine** (trust it), **Block it** and **Ask me later**; the rest is
+  do**. Normal alerts have three big buttons: **Trust**, **Block** and **Later** (Home, pop-ups, questions and review mode use the same three); the rest is
   under *More options* (Expert mode shows the exact trust names).
 * Home shows one coloured light, one sentence and one button. With several items, **Review N** goes through them one at
   a time (*2 of 5*), then says **All clear**. Below it: *This week: N threats, N normal things kept quiet, N updates
@@ -71,7 +71,7 @@ lists for every part together, plus **Messages** (FreeEDR's own: scans, health, 
 
 | Word | What it does | Undo |
 |---|---|---|
-| **Ignore for now** | Hides this one alert (or update). It comes back if it happens again. | *Show again* |
+| **Later** | Hides this one alert (or update). If it happens again, it comes back in yellow (red only if it got worse). | *Show again* |
 | **Trust** | Never alert on this again (a program, an app, a folder, a signer, an IP, a network, a domain, or a rule for a program). Listed under *Trusted*. | *Untrust* |
 | **Block** | Keeps it on record as a real threat (nothing is stopped). | *Unblock* |
 | **Block IP** | Blocks an address in Windows Firewall. | *Unblock* |
@@ -103,7 +103,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
     vulnerability scan).
   * **Needs you now**: at most 5 cards, each in plain words with *why it is here*. *Was this you?* questions (sign-ins from
     the internet, cleared logs, new users/admins, Defender tampering) offer *Yes, it was me* / *No, it wasn't me* (internet
-    sign-in: *No - block this IP*); other cards offer *Ignore for now* (with *Undo*) and **Help me decide** (asks your AI chat, see
+    sign-in: *No - block this IP*); other cards offer *Later* (with *Undo*) and **Help me decide** (asks your AI chat, see
     §4). Every card has **Full incident** (the incident window). At most three buttons per card.
   * The learning-week banner and suggestions when there are any.
   * A folded **More**: one card per part with its state (*On - all clear*, *On - 2 need
@@ -143,7 +143,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   in 24 hours and then signed in, and many addresses guessing one account (10 from 5 addresses in an hour, or 20 from
   10 in a day), are *Act now*. Details (Wail2Ban, open doors and the network check): *Sign-ins, network & open doors* (wrong passwords
   per address, successful sign-ins from the internet, warnings like "Remote Desktop is open to other networks (port
-  3389)" - *Ignore for now* hides it until the setup changes; for Remote Desktop, **Limit to my network/VPN** keeps it working
+  3389)" - *Later* hides it until the setup changes; for Remote Desktop, **Limit to my network/VPN** keeps it working
   from your own network, your VPN gateways and the networks you said were you, and blocks the rest of the internet (undo
   in Settings ▸ *Closed ports*); *Close port ...* first explains in plain words what would stop
   working (for example reaching this PC with Remote Desktop, or other devices opening its shared folders) and, after you
@@ -166,7 +166,7 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   fingerprint GitHub publishes, and the old version is kept if the new one does not start. Hayabusa, YARA and OSV-Scanner
   do not sign their releases, so FreeEDR does not install them from GitHub: checked versions come with FreeEDR updates).
 * **Trusted**: *Apps* (§3), *Your trusts* (everything you trusted, also IPs, grouped by app or program, each with
-  *Last used ...*), *Blocked*, *Ignored for now* (updates). *Untrust* makes FreeEDR report it again. When some of your trusts
+  *Last used ...*), *Blocked*, *Later* (updates). *Untrust* makes FreeEDR report it again. When some of your trusts
   hid nothing for 30 days, a button at the top untrusts them in one go (fewer trusts = fewer blind spots).
 * **Settings** (§6).
 
@@ -207,13 +207,13 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
   **Risky** with the reason. Home shows them with *Show*, *Keep them* (you made them on purpose: Home stops warning,
   they stay marked Risky under Trusted) and *Untrust all*. A trust you chose after the risk warning, or from *Trust this
   folder*, is kept without asking again.
-* An alert you closed 3 times, or that came back 3 times, suggests *It's fine* in review mode and the details pane;
+* An alert you closed 3 times, or that came back 3 times, suggests *Trust* in review mode and the details pane;
   *Don't suggest again* stops the suggestion. Home ▸ More ▸ *Your week* shows how many alerts are still left for you
   out of all recorded. A part with nothing that needs you says *nothing needs you (N for your information)*. A
   trusted-app switch you flipped but did not apply is marked *Changed - press Apply changes*.
-* Every trust, block and *Ignore for now* shows **Undo** in the message at the bottom for a few seconds.
+* Every trust, block and *Later* shows **Undo** in the message at the bottom for a few seconds.
 * **Trust app: …**: shown when a trusted-app profile that is off covers the alert.
-* **Ignore for now / Show again**: hides or shows an alert without trusting anything. *Ignore for now* and *Yes, it was me* show
+* **Later / Show again**: hides or shows an alert without trusting anything. *Later* and *Yes, it was me* show
   an **Undo** button in the message at the bottom for 10 seconds; the message stays while the mouse is on it or keyboard
   focus is in it.
 * **Update now** (CVE: `pip install --upgrade <package>>=<fixed>` with the Python that has the package, a Store Python
@@ -227,8 +227,8 @@ once each. The first Sigma log scan looks back **30 days** instead of 2, so trac
 * Technical words in the details pane (PID, hash, IP address, CVE, path, winget...) have a small ⓘ: point at it or click
   it for a one-line explanation.
 * Every alert has at most **three main buttons**: *Was this you?* questions: *Yes, it was me* / *No, it wasn't me* /
-  *Help me decide*; open ports: *Ignore for now* / *Close port ...* / *Help me decide* (Remote Desktop: *Limit to my network/VPN*
-  first); other alerts: *Ignore for now* /
+  *Help me decide*; open ports: *Later* / *Close port ...* / *Help me decide* (Remote Desktop: *Limit to my network/VPN*
+  first); other alerts: *Later* /
   *Trust ...* / *Help me decide*. Every other choice is under **More options** and in the right-click menu.
 * Every app update and security fix shows **where it is** on a third line: the app's full program path (for a security
   fix, the Python program it belongs to) and, while it runs, its process IDs (PID). The details pane lists the program,
@@ -423,8 +423,12 @@ from source `wail2ban`, and *All ▸ Messages*).
 | A tool update failed | All ▸ Messages shows why; the previous version stays in place |
 | Tray icon missing | Start menu or desktop ▸ "FreeEDR". For an account created after the install the tray waits until the engine created its folder (up to a minute) |
 
+* **Pop-ups:** a red pop-up has the same three buttons. The same alert pops up once; repeats update it quietly
+  (*(x3)*). At most 5 pop-ups a day, the rest come in one summary.
+* **Code folders:** build and test noise from a folder that holds a project (git, a solution, package.json and the like)
+  stays calm by itself. Credential theft, ransomware signs and malware still alert there.
 ## 8. Known limits
-* Monitor only by default: FreeEDR stops nothing until you switch a part to Enforce (see "Monitor or Enforce" below).
+* Warn only by default: FreeEDR stops nothing until you switch a part to Enforce (see "Monitor or Enforce" below).
   Microsoft Defender's antivirus still does removal. Wail2Ban bans block network sign-ins only.
 * With Remote Desktop NLA off, RDP is reachable before sign-in: Wail2Ban reports and blocks guessing, but cannot stop
   pre-authentication exploits. Keep NLA on, or limit Remote Desktop to your LAN or a VPN.

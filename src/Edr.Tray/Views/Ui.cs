@@ -161,7 +161,7 @@ public static class Ui
         var (what, danger, todo) = Clear.ThreeLines(r);
         var color = danger == Clear.Dangerous ? Palette.Danger : danger == Clear.Unsure ? Palette.Warn : Palette.Ok;
         var size = big ? 15.0 : 13.0;
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowDefinitions = new RowDefinitions("Auto,Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*"), RowDefinitions = new RowDefinitions("Auto,Auto") };
         void Line(int row, string label, string value, IBrush? fg, FontWeight weight)
         {
             var l = T(label, "muted", size - 1);
@@ -173,9 +173,9 @@ public static class Ui
             grid.Children.Add(l); grid.Children.Add(v);
         }
         Line(0, "What happened", what, null, FontWeight.SemiBold);
-        Line(1, "Is it dangerous?", danger, color, FontWeight.Bold);
-        Line(2, "What to do", todo, null, FontWeight.SemiBold);
-        var body = Stack(6, grid);
+        Line(1, "Do", todo, null, FontWeight.SemiBold);
+        var pill = Pill(danger, color).Also(p => p.HorizontalAlignment = HorizontalAlignment.Left);
+        var body = Stack(6, pill, grid);
         if (r.VerdictWhy.Length > 0 && !r.Muted) body.Children.Add(T(r.VerdictWhy, "muted").Also(t => t.TextWrapping = TextWrapping.Wrap));
         Avalonia.Automation.AutomationProperties.SetName(body, $"What happened: {what} Is it dangerous: {danger}. What to do: {todo}");
         return new Border { Classes = { "banner" }, Background = Palette.Tint(color, 0x16), BorderBrush = Palette.Tint(color, 0x60), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10), Child = body };
@@ -353,7 +353,7 @@ public sealed class RowItem(Row row)
                     var line = $"{Row.Entry?.S("version")}  ->  {Row.Entry?.S("latest")}   ({Row.Entry?.S("appId")})";
                     return AppFailure?.Invoke(Row) is { } f ? $"{line}  ·  Last update failed {Ui.When(f.When)}: {f.Outcome.Why}" : line;
                 }
-                case "hidden": return "Ignored";
+                case "hidden": return Clear.LaterWord;
                 case "sys": return Row.Cols.ElementAtOrDefault(2) ?? "";
             }
             if (e is null) return "";

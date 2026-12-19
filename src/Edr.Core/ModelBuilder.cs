@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace Edr.Core;
@@ -57,6 +57,15 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
     }
 
     private bool AllReviewed(IEnumerable<Rec> members) => members.All(IsReviewed);
+
+    public bool LaterBefore(IReadOnlyList<Rec> members)
+    {
+        var before = members.Where(IsReviewed).ToList();
+        var now = members.Where(m => !IsReviewed(m)).ToList();
+        if (before.Count == 0 || now.Count == 0) return false;
+        static int Rank(Rec e) => Catalog.Rank(e.S("severity")) ?? 2;
+        return now.Max(Rank) <= before.Max(Rank);
+    }
 
     public bool ParentMatches(Rec r, IEnumerable<string> chain)
     {
@@ -311,8 +320,8 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             "wail2ban" => [rep.S("time"), rep.S("ip"), title, Ip.NetLabel(rep.S("ip"))],
             _ => SigmaCols(rep, title, detail),
         };
-        var (verdict, why) = Verdicts.Of(rep, count, pinned, _signers.SignerOf);
-        if (verdict == Verdicts.NeedsYou && !pinned && (Catalog.Rank(rep.S("severity")) ?? 2) < 4 && CommandOf(rep) is { Length: > 0 } cmd && CmdMakers().TryGetValue(NormCmd(cmd), out var maker))
+        var (verdict, why) = Verdicts.Of(rep, count, pinned, _signers.SignerOf, (ev, p, pa) => ProjectFolders.IsCalmEvent(ev, p, pa));
+        if (verdict == Verdicts.NeedsYou && !pinned && !Verdicts.KeepsDanger(rep) && (Catalog.Rank(rep.S("severity")) ?? 2) < 4 && CommandOf(rep) is { Length: > 0 } cmd && CmdMakers().TryGetValue(NormCmd(cmd), out var maker))
             (verdict, why) = (Verdicts.ProbablyFine, $"The same command was also started by software with a valid digital signature ({maker}).");
         if (history)
             (verdict, why) = (Verdicts.Info, $"It happened {FormatWhen(rep.S("eventTime"), "dd MMM HH:mm")}, before FreeEDR was installed. Listed for reference: open it only if you do not recognise it.");
@@ -332,7 +341,7 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
         {
             Ev = rep, Group = members, Key = rep.S("id"), Pinned = pinned, Muted = learned || autoClosed || AllReviewed(members), PlainTitle = Plain.Title(rep),
             Verdict = verdict, VerdictWhy = autoClosed ? $"{why} No repeat for {Calm.AutoCloseDays} days, so it was moved to history by itself." : why,
-            SeenBy = [Catalog.Module(rep.S("blade")).Name], Learned = learned, AutoClosed = autoClosed,
+            SeenBy = [Catalog.Module(rep.S("blade")).Name], Learned = learned, AutoClosed = autoClosed, LaterBefore = LaterBefore(members),
         };
     }
 

@@ -44,10 +44,10 @@ public class ClearUiTests
     {
         Assert.Equal("Learned", Clear.HistoryReason(Alert("High", Verdicts.Info, muted: true, learned: true)));
         Assert.Equal("Closed by itself", Clear.HistoryReason(Alert("High", Verdicts.NeedsYou, muted: true, autoClosed: true)));
-        Assert.Equal("You ignored", Clear.HistoryReason(Alert("High", Verdicts.NeedsYou, muted: true)));
+        Assert.Equal("You chose Later", Clear.HistoryReason(Alert("High", Verdicts.NeedsYou, muted: true)));
         Assert.Equal("", Clear.HistoryReason(Alert("High", Verdicts.NeedsYou)));
         var main = Src(@"src\Edr.Tray\MainWindow.axaml.cs");
-        Assert.Contains("new(\"History\", () => Merge(0,", main);
+        Assert.Contains("new(Clear.LaterWord, () => Merge(0,", main);
         Assert.DoesNotContain("new(\"Ignored for now\", () => Merge(0,", main);
         Assert.DoesNotContain("new(\"Ignored for now\", () => Rows(sec, 0)", main);
     }
@@ -57,7 +57,7 @@ public class ClearUiTests
     {
         var act = Clear.ThreeLines(Alert("Critical", Verdicts.NeedsYou));
         Assert.Equal(Clear.Dangerous, act.Danger);
-        Assert.Contains("Block it", act.Todo);
+        Assert.Contains("Press Block,", act.Todo);
         Assert.NotEqual("", act.What);
         Assert.Equal(Clear.Unsure, Clear.ThreeLines(Alert("High", Verdicts.NeedsYou, pinned: true)).Danger);
         Assert.Contains("was this you", Clear.ThreeLines(Alert("High", Verdicts.NeedsYou, pinned: true)).Todo);
@@ -107,7 +107,7 @@ public class ClearUiTests
         Assert.DoesNotContain("Suggestions()", home);
         Assert.DoesNotContain("Trust this folder", home);
         Assert.Contains("_c.ReviewRequested?.Invoke()", home);
-        Assert.Contains("m.NeedsYou.Count > 0 && _c.Prefs.Expert", home);
+        Assert.Contains("if (m is not null && m.NeedsYou.Count > 0)", home);
         Assert.Equal("Fix it", Edr.Core.Clear.Words("Fix it") == 2 ? "Fix it" : "");
         Assert.Contains("needs == 1 ? \"Fix it\" : $\"Review {needs}\"", home);
     }
@@ -125,7 +125,7 @@ public class ClearUiTests
         var settings = Src(@"src\Edr.Tray\Views\SettingsPage.cs");
         Assert.Contains("new(\"Expert\")", settings);
         Assert.Contains("Open the Trusted list", settings);
-        Assert.Contains("c.Prefs.Expert ? a.Label : Clear.Simple(a, main)", Src(@"src\Edr.Tray\Views\ActionBar.cs"));
+        Assert.Contains("var label = Clear.Simple(a);", Src(@"src\Edr.Tray\Views\ActionBar.cs"));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class ClearUiTests
         Assert.Null(Clear.RepeatHint(twice, false));
         var e = twice.Ev!;
         var many = new Row { Kind = "event", Sec = "edr", Cols = [], Ev = e, Group = [e, e, e], Verdict = Verdicts.NeedsYou };
-        Assert.Equal("This came back 3 times. Normal for you? Press It's fine.", Clear.RepeatHint(many, false));
+        Assert.Equal("This came back 3 times. Normal for you? Press Trust.", Clear.RepeatHint(many, false));
         Assert.NotNull(Clear.RepeatHint(twice, true));
         Assert.Null(Clear.RepeatHint(Alert("High", Verdicts.NeedsYou, pinned: true), true));
     }

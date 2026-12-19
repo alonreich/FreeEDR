@@ -352,9 +352,11 @@ public sealed class ListPage : UserControl
         var rows = Selected();
         var items = new List<MenuItem>();
         if (rows.Count == 0) { menu.ItemsSource = items; return false; }
-        foreach (var a in _c.ActionsFor(rows))
+        var acts = _c.ActionsFor(rows);
+        var main = ActionBuilder.MainChoices(acts).Main;
+        foreach (var a in acts)
         {
-            var mi = new MenuItem { Header = a.Label, IsEnabled = _c.CanRun(a), FontWeight = a.Primary ? FontWeight.SemiBold : FontWeight.Normal };
+            var mi = new MenuItem { Header = main.Contains(a) ? Clear.Simple(a) : a.Label, IsEnabled = _c.CanRun(a), FontWeight = a.Primary ? FontWeight.SemiBold : FontWeight.Normal };
             mi.Click += (_, _) => _c.Run(a, rows).Observe();
             items.Add(mi);
         }

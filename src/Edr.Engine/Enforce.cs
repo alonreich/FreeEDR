@@ -24,7 +24,7 @@ internal sealed class EnforceWorker(Context ctx)
         foreach (var p in EnforceConfig.Parts) if (!cfg.Enforce.On(p)) _tripped.Remove(p);
         var part = EnforceConfig.PartOfBlade(e.S("blade"));
         if (_tripped.Contains(part)) return;
-        if (Enforcement.Plan(e, cfg, ctx.Paths.Root, _signers.SignerOf) is not { } plan) return;
+        if (Enforcement.Plan(e, cfg, ctx.Paths.Root, _signers.SignerOf, (ev, p, pa) => ProjectFolders.IsCalmEvent(ev, p, pa)) is not { } plan) return;
         if (!_guard.Allow(DateTime.Now))
         {
             _tripped.Add(part);

@@ -134,7 +134,7 @@ public class UiAudit12Tests
             Assert.Equal("Trusted", s.Subs[2]);
             Assert.StartsWith("Block", s.Block);
         }
-        foreach (var s in Catalog.Sections.Where(s => s.Key is "cve" or "apps")) Assert.Equal("Ignored for now", s.Subs[2]);
+        foreach (var s in Catalog.Sections.Where(s => s.Key is "cve" or "apps")) Assert.Equal("Later", s.Subs[2]);
         var ui = string.Join("\n", new[] { @"src\Edr.Core\Actions.cs", @"src\Edr.Tray\MainWindow.axaml.cs", @"src\Edr.Tray\Views\AllowedPage.cs", @"src\Edr.Tray\Views\HomePage.cs",
             @"src\Edr.Tray\Views\DetailView.cs", @"src\Edr.Tray\Views\Ui.cs", @"src\Edr.Tray\Controller.cs", @"src\Edr.Tray\Services\Notifier.cs" }.Select(Src));
         foreach (var bad in new[] { "\"Flagged\"", "\"Banned\"", "\"Dismiss\"", "\"Dismissed\"", "Keep showing", "Unflag", "Unban", "Ban permanently", "ban this IP", "Flag as threat", "$\"Hide{sfx}\"", "\"Hidden\"" })

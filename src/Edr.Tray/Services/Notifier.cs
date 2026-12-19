@@ -14,6 +14,7 @@ public sealed class Notifier
     private readonly Preferences _prefs;
     private readonly Queue<DateTime> _recent = new();
     private readonly List<Rec> _digest = [];
+    private readonly PopGate _gate = new();
     private readonly List<Rec> _quietQueue = [];
     private DateTime _digestDue = DateTime.MaxValue;
     private DateTime _lastQuietCheck = DateTime.MinValue;
@@ -55,10 +56,18 @@ public sealed class Notifier
 
     public bool InLearningWeek => Ps.ToDate(_state.Config.InstalledAt) is { } t && DateTime.Now - t < TimeSpan.FromDays(7);
 
-    public void Consider(Rec e)
+    public void Consider(Rec e, bool act = false)
     {
         if (!ShouldNotify(e)) return;
         if (QuietAppRunning()) { _quietQueue.Add(e); return; }
+        var (what, count) = _gate.Next(PopGate.KeyOf(e), DateTime.Now);
+        if (what == PopGate.Outcome.Update) { ShowEvent(e, act, count); return; }
+        if (what == PopGate.Outcome.Digest)
+        {
+            _digest.Add(e);
+            if (_digestDue == DateTime.MaxValue) _digestDue = DateTime.Now.AddHours(1);
+            return;
+        }
         while (_recent.Count > 0 && (DateTime.Now - _recent.Peek()).TotalSeconds > 60) _recent.Dequeue();
         if (_recent.Count >= 3)
         {
@@ -67,7 +76,7 @@ public sealed class Notifier
             return;
         }
         _recent.Enqueue(DateTime.Now);
-        ShowEvent(e);
+        ShowEvent(e, act, 1);
     }
 
     private bool ShouldNotify(Rec e)
@@ -89,23 +98,18 @@ public sealed class Notifier
         };
     }
 
-    private void ShowEvent(Rec e)
+    private void ShowEvent(Rec e, bool act, int count)
     {
         var id = e.S("id");
         var rank = Catalog.Rank(e.S("severity")) ?? 0;
         var body = e.S("blade") == "system" ? Short(e.S("detail"), 160) : Hints.For(e).What is { Length: > 0 } w ? Short(w, 160) : "Click to see what it means and what to do.";
         var pinned = Ps.Match(e.S("title"), Catalog.ConfirmPattern);
-        var buttons = new List<(string Label, string Args)>();
-        if (pinned)
-        {
-            buttons.Add(("Yes, it was me", $"me|{id}"));
-            buttons.Add((Ps.Eq(e.S("blade"), "wail2ban") ? "No - block this IP" : "No, it wasn't me", $"no|{id}"));
-        }
-        else buttons.Add(("Open", e.S("blade") == "system" ? "page|home" : $"open|{id}"));
+        IReadOnlyList<(string Label, string Args)> buttons = e.S("blade") == "system" ? [("Open", "page|home")] : PopGate.Buttons(id, pinned, act);
 
         var scenario = rank >= 4 ? "reminder" : "";
         var title = e.S("blade") == "system" ? e.S("title") : Plain.Title(e) is { Length: > 0 } pt ? pt : e.S("title");
-        Show((pinned ? "Was this you? " : rank >= 4 ? "Act now: " : "") + title, body, e.S("blade") == "system" ? "page|home" : $"open|{id}", buttons, scenario);
+        Show((pinned ? "Was this you? " : rank >= 4 || act ? "Act now: " : "") + title + (count > 1 ? $" (x{count})" : ""), body,
+            e.S("blade") == "system" ? "page|home" : $"open|{id}", buttons, scenario, PopGate.TagOf(PopGate.KeyOf(e)), silent: count > 1);
     }
 
     public void Tick()
@@ -153,7 +157,7 @@ public sealed class Notifier
 
     public bool JustResumed => DateTime.Now - _resumedAt < DownGrace;
 
-    public void Show(string title, string text, string launchArgs, IReadOnlyList<(string Label, string Args)> buttons, string scenario = "")
+    public void Show(string title, string text, string launchArgs, IReadOnlyList<(string Label, string Args)> buttons, string scenario = "", string tag = "", bool silent = false)
     {
         if (_notifier is null) return;
         if (Edr.Core.Native.Win32.IsSessionLocked())
@@ -171,13 +175,14 @@ public sealed class Notifier
             {
                 sb.Append("<actions>");
                 foreach (var (label, args) in buttons.Take(5)) sb.Append($"<action content=\"{Esc(label)}\" arguments=\"{Esc(ToastLink.Make(args, Token))}\" activationType=\"protocol\"/>");
-                if (scenario == "reminder") sb.Append("<action content=\"Dismiss\" arguments=\"dismiss\" activationType=\"system\"/>");
+                if (scenario == "reminder" && !buttons.Any(b => b.Args.StartsWith("later|", StringComparison.Ordinal))) sb.Append("<action content=\"Dismiss\" arguments=\"dismiss\" activationType=\"system\"/>");
                 sb.Append("</actions>");
             }
             sb.Append("</toast>");
             var xml = new XmlDocument();
             xml.LoadXml(sb.ToString());
-            var toast = new ToastNotification(xml) { ExpirationTime = DateTimeOffset.Now.AddDays(2) };
+            var toast = new ToastNotification(xml) { ExpirationTime = DateTimeOffset.Now.AddDays(2), SuppressPopup = silent };
+            if (tag.Length > 0) toast.Tag = tag;
             _notifier.Show(toast);
         }
         catch (Exception e) { _state.Log.Write($"Toast failed: {e.GetType().Name}: {e.Message}"); }

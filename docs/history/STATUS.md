@@ -4,6 +4,8 @@ Read for: knowing what is already broken or pending before you start, so you do 
 file when you close or open an item. Closed audit findings: [DECISIONS.md](DECISIONS.md) §11.
 
 ## Test bundle
+* **UI/UX audit 14 (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned), not installed: `TEST RESULT: OK  pass=946 fail=0
+  warn=2 skip=1`, same two WARNs as below.
 * **Clear UI (2026-12-19)**, after `dev_build.cmd`, not installed: `TEST RESULT: OK  pass=903 fail=0 warn=2 skip=1`, same
   two WARNs as below.
 * **Quiet out of the box (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned + H5; the tray link needs `vswhere.exe` on

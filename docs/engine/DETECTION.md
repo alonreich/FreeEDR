@@ -64,7 +64,14 @@ network check (`NetWatch`). `realtime` also pauses the clipboard check (the engi
 
 Real-time severities: `Catalog.RuleSeverity` (unknown = Medium, WMI = High). Sigma (`Calm.SigmaSeverity`): `crit*` level or
 "Severe" in the title = Critical; an encoded / Base64 / obfuscated PowerShell title whose program or parent is signed
-(`Verdicts.TrustedMaker`) = Medium; else High. Vulnerability (`cve`) events: on the CISA known-exploited list = Critical
+(`Verdicts.TrustedMaker`) = Medium; else High. `TrustedMaker` never counts a launch surface (`Verdicts.IsLaunchSurface`:
+Explorer, Office, browsers, mail, PDF readers, archivers) or a LOLBin as the signed maker, and `Verdicts.KeepsDanger`
+(LSASS/credential theft, ransomware, tampering, Office started a shell, IFEO/Winlogon hijack, Defender exclusion, new
+admin) is never downgraded by a signature, a repeat count or a known command line. Code folders
+(`Edr.Core\ProjectFolders`: a parent folder within 8 levels has .git/.hg/.svn, a solution, a project file or a package
+manifest; never AppData, Temp, Downloads, Public, ProgramData, Windows, Program Files) make `ProjectFolders.CalmRules`
+(encoded PowerShell, script network, Run key, scheduled task and their Sigma twins) *probably fine*, in the tray and in
+Enforce; Critical and `KeepsDanger` rules stay. Vulnerability (`cve`) events: on the CISA known-exploited list = Critical
 ("used in real attacks"), else High/Critical are written as Medium. A test (`SysmonRuleTests`) checks that every rule name has a severity and an explanation (`Hints.Rules`).
 
 ## 3. Real-time pipeline (`Realtime.Handle`)

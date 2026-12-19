@@ -30,7 +30,7 @@ public sealed class AllowedPage : UserControl
             new("Apps", () => [], "", TrustedApps),
             new("Your trusts", () => Sections(2, "malware", "edr", "sigma", "wail2ban").OrderBy(AllowHits.GroupOf, StringComparer.OrdinalIgnoreCase).ThenByDescending(r => r.Time, Ps.Order), "Nothing trusted. Press \"Trust\" on an alert to stop it coming back."),
             new("Blocked", () => Sections(1, "malware", "edr", "sigma"), "Nothing blocked."),
-            new("Ignored for now", () => Sections(2, "cve").Concat(Sections(2, "apps")), "Nothing ignored."),
+            new("Later", () => Sections(2, "cve").Concat(Sections(2, "apps")), "Nothing set aside for later."),
         ]);
         Content = _list;
     }

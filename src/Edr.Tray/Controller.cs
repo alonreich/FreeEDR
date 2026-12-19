@@ -167,7 +167,7 @@ public sealed class Controller
         if (!Doors.IsClosable(port)) { Say("FreeEDR cannot close this port.", true); return; }
         var w = Doors.Warning(port);
         if (!await Dialogs.Confirm(w.Title, Doors.WarningText(port), $"Close port {port}", "Keep it open", danger: true,
-                note: "Not sure? Keep it open and press Ignore. Nothing changes until you confirm.")) return;
+                note: "Not sure? Keep it open and press Later. Nothing changes until you confirm.")) return;
         var r = await Commands.Admin(new() { ["action"] = "close-door", ["port"] = port });
         if (r == CommandResult.Done)
         {
@@ -201,7 +201,7 @@ public sealed class Controller
     {
         var keep = RdpKeep();
         if (!await Dialogs.Confirm("Limit Remote Desktop to your own network?", RdpScope.WarningText(keep), "Limit it", "Keep it as it is",
-                note: "Not sure? Keep it and press Ignore for now. Nothing changes until you confirm.")) return;
+                note: "Not sure? Keep it and press Later. Nothing changes until you confirm.")) return;
         var r = await Commands.Admin(new() { ["action"] = "limit-rdp", ["keep"] = new System.Text.Json.Nodes.JsonArray(keep.Select(k => (System.Text.Json.Nodes.JsonNode?)k).ToArray()) });
         if (r == CommandResult.Done)
         {
@@ -583,14 +583,14 @@ public sealed class Controller
                 _ => "It is no longer reported.",
             },
             "sigma" => variant == "parent" ? $"Trust everything started by:\n{names}\n\nFor every Windows log rule." : $"Trust:\n{names}\n\nThis rule no longer reports it.",
-            "cve" => $"Ignore for now:\n{names}\n\nNo longer listed as needing an update.",
+            "cve" => $"Later:\n{names}\n\nNo longer listed as needing an update.",
             "wail2ban" => $"Trust:\n{names}\n\nNever banned; any ban is lifted.",
             _ => $"Trust:\n{names}",
         };
         var blade = rows[0].Ev?.S("blade") ?? "";
         if (Ps.Eq(blade, "network")) q = $"Trust:\n{names}\n\nConnections to it (and its sub-domains) are no longer reported.";
         if (Ps.Eq(blade, "clipboard")) q = $"Trust:\n{names}\n\nThis kind of copied text from this program is no longer reported.";
-        var yes = sec == "cve" ? "Ignore for now" : "Trust";
+        var yes = sec == "cve" ? "Later" : "Trust";
         if (await Send(ops, yes, q, yes)) foreach (var h in hist) State.RemoveHistory(h.S("id"));
     }
 
@@ -1367,6 +1367,18 @@ public sealed class Controller
                 State.SetReviewed([ev], true);
                 Refresh();
                 navigate("home", null);
+                break;
+            case "later" when ev is not null:
+                State.SetReviewed([ev], true);
+                Refresh();
+                break;
+            case "trust" when ev is not null:
+                navigate(Ps.Eq(ev.S("blade"), "wail2ban") ? "network" : "activity", arg);
+                if (RowOfEvent(arg) is { } trustRow) await Run(new TrayAction(ActionKind.Allow, Clear.TrustWord), [trustRow]);
+                break;
+            case "block" when ev is not null:
+                navigate(Ps.Eq(ev.S("blade"), "wail2ban") ? "network" : "activity", arg);
+                if (RowOfEvent(arg) is { } blockRow) await Run(new TrayAction(ActionKind.Flag, Clear.BlockWord), [blockRow]);
                 break;
             case "no" when ev is not null:
                 navigate("activity", arg);

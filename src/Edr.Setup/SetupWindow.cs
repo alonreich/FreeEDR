@@ -77,11 +77,11 @@ internal sealed class SetupWindow : Window
         var body = Stack(12);
         body.Children.Add(T(installed is null ? "Install FreeEDR" : "FreeEDR is already installed", 19, FontWeight.SemiBold));
         body.Children.Add(T(installed is null
-            ? "Real-time detection (Sysmon), malware fingerprints and YARA, Sigma event-log scans, vulnerability checks and Wail2Ban, for every account on this PC. FreeEDR detects and explains; it never stops or removes anything. Only Wail2Ban acts: it blocks computers that keep failing to sign in."
+            ? "Watches this PC and warns you. You choose what to block."
             : $"Installed: {installed}. Choose what happens to its settings and history.", 12.5, null, Text2));
 
-        var upgrade = Choice("Upgrade, keep everything", "Settings, allow lists, trusted apps, verdicts, bans, events, logs and the event archive stay as they are. Only the programs are replaced (the previous version is backed up and comes back by itself if the new one does not start).", true);
-        var clean = Choice("Clean install, start fresh", "Erases settings, allow lists, verdicts, Wail2Ban bans, events, logs, scan results, the event archive and every account's dashboard state, then installs as new. Kept: the record of your Windows settings from before FreeEDR (the uninstaller needs it).", false);
+        var upgrade = Choice("Upgrade, keep everything", "Your settings, trusts and alerts stay. Only the programs are replaced. If the new version fails, the old one comes back.", true);
+        var clean = Choice("Clean install, start fresh", "Erases all settings, trusts, blocks and alerts, then installs as new. Your original Windows settings are kept for the uninstaller.", false);
         if (installed is not null) body.Children.Add(Stack(8, upgrade.Card, clean.Card));
 
         var icon = new CheckBox { Content = T("FreeEDR icon on the desktop (all users)", 12.5), IsChecked = desktopIcon };

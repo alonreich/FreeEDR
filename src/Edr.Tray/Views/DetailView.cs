@@ -60,7 +60,7 @@ public sealed class DetailView : Border
         {
             if (danger.Label.Length > 0) pills.Children.Add(Ui.Pill(danger.Label, Palette.ForDanger(danger.Level)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
             else if (sev.Length > 0 && !r.Muted && r.Kind is not ("event" or "fail")) pills.Children.Add(Ui.Pill(sev, Palette.ForSeverity(sev)).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
-            if (r.Muted && r.Kind is "event" or "fail") pills.Children.Add(Ui.Pill("Ignored", Palette.Muted).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
+            if (r.Muted && r.Kind is "event" or "fail") pills.Children.Add(Ui.Pill(Clear.LaterWord, Palette.Muted).Also(p => p.Margin = new Thickness(0, 0, 6, 4)));
         }
         var title = rows.Count > 1 ? $"{rows.Count} items selected" : r.PlainTitle.Length > 0 ? r.PlainTitle : item.Title;
         if (plain is not null) root.Children.Add(plain);
@@ -77,8 +77,9 @@ public sealed class DetailView : Border
             header.Children.Add(tags.Also(x => x.Margin = new Thickness(0, 2, 0, 0)));
         }
         root.Children.Add(header);
+        var moreAbout = new StackPanel { Spacing = 12 };
         if (rows.Count == 1 && e is not null && Story.Of(e) is { } story)
-            root.Children.Add(Section("\uE946", "What happened", StoryView(story)));
+            (plain is null ? root : moreAbout).Children.Add(Section("\uE946", plain is null ? "What happened" : "Step by step", StoryView(story)));
         if (rows.Count == 1 && e is not null && _c.Prefs.Expert && r.Kind is "event" or "defender" or "fail" && ActionBuilder.Lineage(e) is { Count: > 0 } lineage)
             root.Children.Add(Section("\uE8B7", "Who started it", ChainView(lineage, e, _c.ParentNameOf(e))));
 
@@ -89,7 +90,7 @@ public sealed class DetailView : Border
             root.Children.Add(new Border
             {
                 Classes = { "banner" }, Background = Palette.Tint(Palette.Accent, 0x22), BorderBrush = Palette.Tint(Palette.Accent, 0x70),
-                Child = Ui.Stack(10, Ui.Row(10, Ui.Icon("", 18, Palette.Accent), Ui.T($"You ignored this {_c.Insights.ReviewCount(e)} times.", "h3")),
+                Child = Ui.Stack(10, Ui.Row(10, Ui.Icon("", 18, Palette.Accent), Ui.T($"You chose {Clear.LaterWord} {_c.Insights.ReviewCount(e)} times.", "h3")),
                     Ui.T("Normal on this PC? Trust it so it stops coming back.", "sub"), Ui.Row(8, allow, dismiss)),
             });
         }
@@ -113,9 +114,13 @@ public sealed class DetailView : Border
         if (rows.Count == 1 && e is not null)
         {
             var (what, todo) = Hints.For(e);
-            if (what.Length > 0) root.Children.Add(Section("", "What happened", Ui.T(what, "sub")));
-            if (todo.Length > 0) root.Children.Add(Section("", "What to do", Ui.T(todo, "sub")));
+            var hintsTo = plain is null ? root : moreAbout;
+            if (what.Length > 0) hintsTo.Children.Add(Section("", plain is null ? "What happened" : "Why it matters", Ui.T(what, "sub")));
+            if (todo.Length > 0) hintsTo.Children.Add(Section("", plain is null ? "What to do" : "More advice", Ui.T(todo, "sub")));
         }
+
+        if (moreAbout.Children.Count > 0)
+            root.Children.Add(new Expander { Header = Ui.T("More about this", "label"), IsExpanded = false, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 6), Content = moreAbout });
 
         var facts = Facts(r);
         var key = facts.Where(f => !f.Technical).ToList();

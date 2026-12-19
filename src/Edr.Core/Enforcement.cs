@@ -39,14 +39,14 @@ public static class Enforcement
         !(freeEdrRoot.Length > 0 && image.StartsWith(freeEdrRoot.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) &&
         !image.Contains(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) && !SignedByMicrosoft(image, signerOf);
 
-    public static EnforcePlan? Plan(Rec e, EdrConfig cfg, string freeEdrRoot, Func<string, string?> signerOf)
+    public static EnforcePlan? Plan(Rec e, EdrConfig cfg, string freeEdrRoot, Func<string, string?> signerOf, Func<Rec, string, string, bool>? calm = null)
     {
         var part = EnforceConfig.PartOfBlade(e.S("blade"));
         if (part.Length == 0 || !cfg.Enforce.On(part)) return null;
         if (e.T("allowedBehaviour") && Ps.Eq(e.S("blade"), "realtime")) return null;
         var pinned = Ps.Match(e.S("title"), Catalog.ConfirmPattern);
         if (pinned) return null;
-        var (verdict, _) = Verdicts.Of(e, 1, false, signerOf);
+        var (verdict, _) = Verdicts.Of(e, 1, false, signerOf, calm);
         if (verdict != Verdicts.NeedsYou) return null;
         if (part == "network")
         {

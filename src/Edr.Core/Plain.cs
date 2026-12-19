@@ -15,6 +15,7 @@ public static class Verdicts
         if (r.Muted) return ("", "");
         if (r.Pinned) return ("Was this you?", Check);
         var rank = Catalog.Rank(r.Ev?.S("severity") is { Length: > 0 } s ? s : r.Sev) ?? 0;
+        if (r.Verdict == NeedsYou && r.LaterBefore && rank < 4) return ("Check", Check);
         if (r.Verdict == NeedsYou) return rank >= 3 ? ("Act now", Act) : ("Check", Check);
         if (r.Verdict is ProbablyFine or Info) return ("FYI", Fyi);
         if (r.Kind == "defender" && Defender.IsOwnAlert(r.Ev)) return ("Check", Check);
@@ -38,6 +39,23 @@ public static class Verdicts
         "certutil.exe", "bitsadmin.exe", "schtasks.exe", "reg.exe", "net.exe", "net1.exe", "wmic.exe", "msiexec.exe", "conhost.exe", "python.exe",
         "pythonw.exe", "node.exe", "java.exe", "javaw.exe", "bash.exe", "sh.exe", "wsl.exe", "testhost.exe", "dotnet.exe",
     };
+
+    private static readonly HashSet<string> LaunchSurfaces = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer.exe", "winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "olk.exe", "msaccess.exe", "mspub.exe", "onenote.exe",
+        "visio.exe", "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "vivaldi.exe", "iexplore.exe", "thunderbird.exe",
+        "acrord32.exe", "acrobat.exe", "foxitpdfreader.exe", "sumatrapdf.exe", "7zfm.exe", "winrar.exe",
+    };
+
+    private static readonly HashSet<string> SignatureNeverClears = new(Catalog.NeverAllowedByWildcard, StringComparer.OrdinalIgnoreCase)
+    {
+        "Office app started a shell", "Winlogon hijack", "Debugger hijack (IFEO)", "Command line imitates FreeEDR's own scripts",
+        "Defender exclusion added", "New user or admin group change",
+    };
+
+    public static bool IsLaunchSurface(string path) => path.Length > 0 && LaunchSurfaces.Contains(Ps.Leaf(path));
+
+    public static bool KeepsDanger(Rec e) => SignatureNeverClears.Contains(e.S("rule")) || SignatureNeverClears.Contains(e.S("title"));
 
     private static readonly HashSet<string> TestRunners = new(StringComparer.OrdinalIgnoreCase) { "testhost.exe", "testhost.x86.exe", "vstest.console.exe" };
 
@@ -71,13 +89,13 @@ public static class Verdicts
         if (process.Length > 0 && !IsLolbin(process) && Signed(process) is { Length: > 0 } s) return s;
         foreach (var p in new[] { parent }.Concat(ancestors).Where(p => p.Length > 0).Take(2))
         {
-            if (IsLolbin(p)) continue;
+            if (IsLolbin(p) || IsLaunchSurface(p)) continue;
             return Signed(p) is { Length: > 0 } ps ? ps : null;
         }
         return null;
     }
 
-    public static (string Verdict, string Why) Of(Rec e, int count, bool pinned, Func<string, string?> signerOf)
+    public static (string Verdict, string Why) Of(Rec e, int count, bool pinned, Func<string, string?> signerOf, Func<Rec, string, string, bool>? calm = null)
     {
         var sev = e.S("severity");
         var rank = Catalog.Rank(sev) ?? 2;
@@ -96,6 +114,8 @@ public static class Verdicts
             return (Info, "A test run (testhost.exe) wrote a start-up entry pointing into a temporary test folder: normal while tests run.");
         if (IsStartupFolderSettings(e))
             return (Info, "Windows saved desktop.ini (how the folder looks) in a Startup folder. It cannot start anything.");
+        if (KeepsDanger(e)) return (NeedsYou, rank >= 3 ? "A signature does not make this safe: have a look." : "Unusual for this PC: have a look.");
+        if (calm?.Invoke(e, proc, par) == true) return (ProbablyFine, "Normal build or test work in one of your code folders.");
         if (TrustedMaker(proc, par, e.Strings("ancestors"), signerOf) is { } maker)
             return (ProbablyFine, $"Done by software with a valid digital signature ({maker}).");
         if (count >= (rank >= 3 ? 20 : 5)) return (ProbablyFine, $"Seen {count} times, always the same way: most likely normal for this PC.");

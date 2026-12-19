@@ -45,7 +45,7 @@ public sealed class HomePage : UserControl
         }
         if (Risky() is { } risky) items.Add(risky);
         if (UrgentFixesBanner() is { } fixes) items.Add(fixes);
-        if (m is not null && m.NeedsYou.Count > 0 && _c.Prefs.Expert)
+        if (m is not null && m.NeedsYou.Count > 0)
         {
             items.Add(Ui.T($"Needs you now ({m.NeedsYou.Count})", "h2"));
             items.Add(NeedsYou(m));
@@ -194,17 +194,15 @@ public sealed class HomePage : UserControl
         var item = new RowItem(r);
         var rows = new List<Row> { r };
         var btns = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        if (r.Pinned)
+        foreach (var a in ActionBuilder.MainChoices(_c.ActionsFor(rows)).Main)
         {
-            var w2b = Ps.Eq(e.S("blade"), "wail2ban");
-            btns.Children.Add(Ui.Btn("Yes, it was me", "ok small", () => _c.Run(new TrayAction(ActionKind.ItWasMe, ""), rows).Observe()).Also(b => AutomationProperties.SetName(b, $"Yes, it was me: {item.Title}")));
-            btns.Children.Add(Ui.Btn(w2b ? "No - block this IP" : "No, it wasn't me", "danger small", () => _c.Run(new TrayAction(ActionKind.Flag, ""), rows).Observe())
-                .Also(b => AutomationProperties.SetName(b, $"{(w2b ? "No, block this IP" : "No, it wasn't me")}: {item.Title}")));
+            var label = Clear.Simple(a);
+            var b = Ui.Btn(label, (a.Style.Length > 0 ? a.Style : a.Primary ? "primary" : "") + " small", () => _c.Run(a, rows).Observe(),
+                tip: label != a.Label ? $"{a.Label}: {Clear.SimpleTip(a)}" : Clear.SimpleTip(a));
+            b.IsEnabled = _c.CanRun(a);
+            AutomationProperties.SetName(b, $"{label}: {item.Title}");
+            btns.Children.Add(b);
         }
-        else btns.Children.Add(Ui.Btn("Ignore for now", "small", () => _c.Run(new TrayAction(ActionKind.MarkReviewed, ""), rows).Observe(), tip: "Hide it. It comes back if it happens again.")
-            .Also(b => AutomationProperties.SetName(b, $"Ignore for now: {item.Title}")));
-        if (!r.Pinned) btns.Children.Add(Ui.Btn("Help me decide", "small", () => _c.Run(new TrayAction(ActionKind.ExplainForDummies, ""), rows).Observe(), icon: "",
-            tip: ExplainPrompt.ButtonTip(ExplainPrompt.ProviderOf(_c.Prefs.AiProvider).Name)).Also(b => AutomationProperties.SetName(b, $"Help me decide: {item.Title}")));
         btns.Children.Add(Ui.Btn("Full incident", "small", () => _c.IncidentRequested?.Invoke(r), icon: "").Also(b => AutomationProperties.SetName(b, $"Full incident: {item.Title}")));
         var tag = Ui.ModuleTag(e.S("blade"));
         var title = Ui.T(item.Title, "", 12.5, null, FontWeight.SemiBold);

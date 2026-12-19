@@ -9,13 +9,15 @@ public static class Clear
     {
         if (r.Muted || r.Kind is "hist" or "banhist") return Grey;
         if (r.Kind is "cve" or "app") return Verdicts.Danger(r).Level == Verdicts.Act ? Red : Blue;
-        if (r.Pinned) return Yellow;
+        if (r.Pinned || (r.LaterBefore && r.Verdict == Verdicts.NeedsYou && Verdicts.Danger(r).Level == Verdicts.Check)) return Yellow;
         if (r.Kind is "event" or "fail" or "defender" && Verdicts.Danger(r).Level == Verdicts.Act) return Red;
         return "";
     }
 
     public static string HistoryReason(Row r) =>
-        !r.Muted ? "" : r.Learned ? "Learned" : r.AutoClosed ? "Closed by itself" : "You ignored";
+        !r.Muted ? "" : r.Learned ? "Learned" : r.AutoClosed ? "Closed by itself" : $"You chose {LaterWord}";
+
+    public const string TrustWord = "Trust", BlockWord = "Block", LaterWord = "Later";
 
     public const string Safe = "Safe", Unsure = "Unsure", Dangerous = "Dangerous";
 
@@ -34,8 +36,9 @@ public static class Clear
             : r.Pinned ? "Tell FreeEDR: was this you?"
             : r.Kind == "cve" ? level == Verdicts.Act ? "Press Update now. Criminals already use this flaw." : "Update when you have time."
             : r.Kind == "app" ? "Update when you have time."
-            : level == Verdicts.Act ? "Press Block it, unless you started this yourself."
-            : level == Verdicts.Check ? "Have a look. Then choose It's fine or Block it."
+            : level == Verdicts.Act ? $"Press {BlockWord}, unless you started this yourself."
+            : r.LaterBefore ? $"It came back. Choose {TrustWord}, {BlockWord} or {LaterWord}."
+            : level == Verdicts.Check ? $"Have a look. Then choose {TrustWord} or {BlockWord}."
             : "Nothing. This is just so you know.";
         return (what, danger, todo);
     }
@@ -63,13 +66,34 @@ public static class Clear
 
     private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
 
-    public static string Simple(TrayAction a, IReadOnlyList<TrayAction> main) => main.Any(m => m.Kind == ActionKind.ItWasMe) ? a.Label : a.Kind switch
+    public static string Simple(TrayAction a) => a.Kind switch
     {
-        ActionKind.Allow or ActionKind.TrustApp => "It's fine",
-        ActionKind.Flag => "Block it",
-        ActionKind.MarkReviewed => "Ask me later",
+        ActionKind.Allow or ActionKind.TrustApp or ActionKind.ItWasMe => TrustWord,
+        ActionKind.Flag => BlockWord,
+        ActionKind.MarkReviewed => LaterWord,
         _ => a.Label,
     };
+
+    public static string? SimpleTip(TrayAction a) => a.Kind switch
+    {
+        ActionKind.ItWasMe => "It was me. Stop asking about this.",
+        ActionKind.Flag => "It was not me, or it is bad. Block it.",
+        ActionKind.MarkReviewed => "Hide it now. If it happens again, it comes back in yellow.",
+        ActionKind.Allow or ActionKind.TrustApp => "Normal for this PC. Stop alerting. You can undo it under Trusted.",
+        _ => null,
+    };
+
+    public static string WelcomeTrustLine(int apps) => apps == 0
+        ? "No app needs to be trusted on this PC."
+        : $"{apps} {(apps == 1 ? "app you use is" : "apps you use are")} trusted. See {(apps == 1 ? "it" : "them")} under {TrustWord}ed.";
+
+    public const string WelcomePopLine = "A pop-up appears. Choose " + TrustWord + ", " + BlockWord + " or " + LaterWord + ". Not sure? Choose " + LaterWord + ".";
+
+    public static string HeaderLine(bool alive, bool expert, string heartbeat) =>
+        !alive ? "Protection off" : expert && heartbeat.Length > 0 ? $"Protection on  ·  last check-in {heartbeat}" : "Protection on";
+
+    public static string ModeWord(IReadOnlyList<string> blocking, int parts = 3) =>
+        blocking.Count == 0 ? "Warn only" : blocking.Count >= parts ? "Blocking on" : $"Blocking: {string.Join(", ", blocking)}";
 
     public const int RepeatAfter = 3;
 
@@ -77,7 +101,7 @@ public static class Clear
     {
         var n = r.Group.Count + r.Related.Count;
         if (r.Pinned || (n < RepeatAfter && !closedOften)) return null;
-        return n >= RepeatAfter ? $"This came back {n} times. Normal for you? Press It's fine." : "You closed this often. Normal for you? Press It's fine.";
+        return n >= RepeatAfter ? $"This came back {n} times. Normal for you? Press {TrustWord}." : $"You chose {LaterWord} often. Normal for you? Press {TrustWord}.";
     }
 
     public static IEnumerable<string> Sentences(string text) =>

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Edr.Core;
@@ -29,8 +30,9 @@ public static class ActionBar
                 ActionKind.CheckIpReputation => $"Opens AbuseIPDB and VirusTotal for {a.Arg}: abuse reports, network owner (ISP), country and vendor verdicts",
                 _ => null,
             };
-            var label = c.Prefs.Expert ? a.Label : Clear.Simple(a, main);
-            var b = Ui.Btn(label, cls + " small", () => Go(a).Observe(), icon: icon?.Invoke(a.Kind), tip: tip ?? (label != a.Label ? a.Label : null));
+            var label = Clear.Simple(a);
+            var b = Ui.Btn(label, cls + " small", () => Go(a).Observe(), icon: icon?.Invoke(a.Kind), tip: tip ?? (label != a.Label ? $"{a.Label}: {Clear.SimpleTip(a)}" : Clear.SimpleTip(a)));
+            AutomationProperties.SetName(b, label != a.Label ? $"{label}: {a.Label}" : label);
             b.IsEnabled = c.CanRun(a);
             b.Margin = new Thickness(0, 0, 6, 6);
             wrap.Children.Add(b);

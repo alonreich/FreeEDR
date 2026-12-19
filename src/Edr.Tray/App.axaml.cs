@@ -106,7 +106,8 @@ public partial class App : Application
         {
             var rebuilt = await _c.State.RefreshAsync();
             if (_exiting) return;
-            foreach (var e in _c.State.NewEvents) if (!IsQuiet(e)) _c.Notifier?.Consider(e);
+            foreach (var e in _c.State.NewEvents)
+                if (!IsQuiet(e)) _c.Notifier?.Consider(e, _c.RowOfEvent(e.S("id")) is { } row && Edr.Core.Verdicts.Danger(row).Level == Edr.Core.Verdicts.Act);
             _c.Notifier?.Tick();
             _c.Winget.Tick();
             _c.Updater.Tick();

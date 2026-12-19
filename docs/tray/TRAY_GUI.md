@@ -141,11 +141,11 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   at most three buttons (`ActionBuilder.MainChoices`: Yes / No or Ignore / Trust or Ignore / Close port, plus
   *Help me decide* = Ask AI); the rest is under *More options* and in the right-click menu.
 * **One vocabulary (UI/UX round 8, two-list words since UI audit 11):** good = *Trusted*, bad = *Blocked*, one-off hide =
-  *Ignore for now*. *Ignore for now* / *Show again* (`MarkReviewed` / `MarkUnreviewed`: hide one alert, it comes back; also CVE and app
+  *Later* (since UI audit 14). *Later* / *Show again* (`MarkReviewed` / `MarkUnreviewed`: hide one alert, it comes back; also CVE and app
   updates), *Trust* / *Untrust* (every exclusion: `Allow*`, `TrustApp`, `TrustFolder`, `MoveToAllowed`, `RemoveAllow`;
   Defender exclusions say *Trust in Defender*), *Block* / *Unblock* (also Sigma), *Block IP* / *Unblock*. Tabs: *Open* /
-  *Ignored for now* / *Trusted* / *Blocked*; Updates: *Security fixes* / *App updates* / *Updated* / *Ignored for now* / *Tools*; All
-  adds *Messages*; Trusted: *Apps* / *Your trusts* (also Wail2Ban IPs) / *Blocked* / *Ignored for now*. `Catalog.Sections`
+  *Later* / *Trusted* / *Blocked*; Updates: *Security fixes* / *App updates* / *Updated* / *Later* / *Tools*; All
+  adds *Messages*; Trusted: *Apps* / *Your trusts* (also Wail2Ban IPs) / *Blocked* / *Later*. `Catalog.Sections`
   sub-names follow the tabs. The helper's confirmation (`RequestSummary`) says *Trust* / *Untrust* / *Block* / *Unblock*. Action labels are at most five words, no
   parentheses (*Full incident*, *About this app*); long setting explanations live in the ⓘ tip. Internal names
   (`reviewed.txt`, `MarkReviewed`, `exclusions.json`) are unchanged. Details facts with a technical word get an ⓘ (`Ui.InfoTip`,
@@ -166,7 +166,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   network traffic* / *Outgoing network traffic* (`ListPage.SetView`, `ViewChanged`); tab counts follow the view. The
   header shows one switch for the view (`MainWindow.DirectionSwitch` -> `PartSwitch`; no in-app confirm, UAC and the helper ask): *Block password guessers* (`wail2ban.block`) or
   *Block bad servers* (`enforce` part `network`); the module banner no longer carries an Enforce switch on this page.
-* Navigation (UI/UX round 5): a header (shield, mode pill *Monitor only* or *Enforce: ...*, engine heartbeat, message bell) over a tab strip
+* Navigation (UI/UX round 5): a header (shield, mode pill *Warn only* / *Blocking on* / *Blocking: ...* (`Clear.ModeWord`), *Protection on/off* (`Clear.HeaderLine`), message bell) over a tab strip
   (`Button.tab`, `MainWindow.Pages`): Home, **All** (key `all`, the page `activity`), one page per
   `Catalog.Modules` entry (live = `edr`, malware, sigma, intrusion = `wail2ban`, updates = `cve` + `apps`), Trusted
   (`allowed`), Settings. Module pages and All share the tabs **Open** (rows not ignored, pinned / needs-you first) /
@@ -216,7 +216,7 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
 * List search (UI audit 2026-11-16): a search or part filter that hides every row shows "No row in this tab matches ..."
   and *Clear search and filters*; ✕ next to the box and Esc clear it. Chip counts follow `ListTab.CountIf` (module
   *Open* and Intrusion *Sign-ins & open doors* count `Row.NeedsYou`, like the tab badges; tooltip "N need you, M in this
-  list"). The header reads "Engine running · last check-in HH:mm:ss" (with a tooltip).
+  list"). The header reads "Protection on" (Expert adds "· last check-in HH:mm:ss"; the tooltip always has it).
 * Verdicts and counts: `ModelBuilder` sets `Row.PlainTitle` (`Plain.Title`), `Row.Verdict/VerdictWhy` (`Verdicts.Of`:
   pinned or Critical or a High `sweep` finding → needs-you; Defender audit, Low/Info → info; a trusted signer of the actor
   (for LOLBins: the parent) or a group of ≥ 5 (Medium) / ≥ 20 (High) → probably-fine; otherwise needs-you).
@@ -316,12 +316,12 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   for your information)*. Trusted apps mark a flipped, unapplied switch *Changed - press Apply changes*.
 * **Clear for everyone (2026-12-19, `Edr.Core\Clear`).** *Simple* (default) / *Expert* (`Preferences.Expert`, Settings ▸
   Just for you ▸ *Show*, `Controller.ModeChanged`): Simple shows 4 tabs (`MainWindow.SimplePages`: Home, **Alerts** = key
-  `all`, Updates, Settings; *Open the Trusted list* in Settings), plain button labels (`Clear.Simple`: *It's fine* / *Block
-  it* / *Ask me later*; `MainChoices` picks Trust, Block, Ignore for normal alerts) and hides *Caught by*, *Who started it*
+  `all`, Updates, Settings; *Open the Trusted list* in Settings), plain button labels (`Clear.Simple`: *Trust* / *Block* /
+  *Later* everywhere, also questions; `MainChoices` picks Trust, Block, Later) and hides *Caught by*, *Who started it*
   and technical facts in the details pane. Every details pane and incident header starts with `Ui.ThreeLines`
   (`Clear.ThreeLines`: *What happened* / *Is it dangerous?* Safe, Unsure, Dangerous / *What to do*). One colour rule
   (`Clear.Colour`, `Palette.ForClear`): red = act, yellow = question, blue = update, grey = history; severity no longer
-  colours rows. Tab *Ignored for now* is **History** with a reason pill (`Clear.HistoryReason`: *You ignored* / *Learned* /
+  colours rows. Tab **Later** with a reason pill (`Clear.HistoryReason`: *You chose Later* / *Learned* /
   *Closed by itself*). Home: hero + banners + `WeekCard` (`Clear.WeekLine`); in Simple the needs list is replaced by the
   hero's *Fix it* / *Review N* button, which opens `Views\ReviewWindow` (one item at a time, *N of M*, big buttons, *Skip*,
   `Clear.RepeatHint` after 3 repeats, *All clear*). Home *Suggestions* and *Your code folder* are gone; the learning week is
@@ -370,12 +370,23 @@ radius, 14 px padding; list rows one line high (module tag + title, program ← 
 intents are tinted, not saturated: primary flat blue `#3565C4`, ok = green text on `#1D3A35`, danger = rose text on
 `#3A2333`. Module colors: `Palette.ForModule` and severity *High* (`Palette.SevHigh`) are themed (`Mod*` brushes, >= 4.5:1 against their 0x2E tint on rows, selection and hover in both themes, `UiAudit2Tests`); a theme switch rebinds the lists (`ListPage` signature includes the theme). Details pane: header with "Caught by", key facts, `Expander` "Technical
 details" (closed). Home groups identical "Was this you?" questions into one line per question (up to 6).
+* **UI audit 14 (2026-12-19).** Home lists what needs you in both modes, each card with the same `ActionBuilder.MainChoices`
+  buttons (*Trust* / *Block* / *Later*, `Clear.Simple` + `Clear.SimpleTip`), also for "Was this you?" questions
+  (`ItWasMe` / `Flag` / `MarkReviewed`). Pop-ups go through `Edr.Core\PopGate` (key = part, title, program, parent;
+  same key in 24 h = silent update with *(xN)*; more than 5 a day = summary); red and question pop-ups carry
+  `PopGate.Buttons` (`trust|` / `block|` / `later|` / `me|` / `no|`, untrusted links fall back to *open*). `Row.LaterBefore`
+  (`ModelBuilder.LaterBefore`): a repeat after *Later* is yellow and does not pop, unless the new members rank higher. The
+  details pane shows two lines (*What happened*, *Do*) under a danger pill; *Step by step*, *Why it matters* and *More
+  advice* sit in a closed *More about this*. Settings ▸ Just for you has 6 rows (Show, Notify me about, Quiet while
+  these run, Theme, Auto-install security fixes, Trusted); Size, clipboard, AI provider and app auto-update moved to
+  *More for you* under *Advanced settings*. `MainWindow.NavKeyFor` keeps Settings highlighted while Trusted is open in
+  Simple. The welcome says how many apps are trusted (`Clear.WelcomeTrustLine`), not their names.
 
 ## 3. Notifications (`Notifier`)
 * Native Windows toasts (`ToastNotificationManager`, AUMID `FreeEDR.Tray` registered per user with the shield icon).
   Title `Plain.Title` ("Act now: " for critical, "Was this you? " for pinned), body one sentence (`Hints.What`).
-  Buttons: pinned: *Yes, it was me* (`me|<id>`), *No, it wasn't me* / *No - ban this IP* (`no|<id>`: navigates and runs
-  `Flag`); others: *Open* (`open|<id>`); system: *Open* (`page|home`). A click on the toast (`open|<id>`) navigates to the
+  Buttons (`PopGate.Buttons`): pinned: *Trust* (`me|<id>`), *Block* (`no|<id>`: navigates and runs `Flag`), *Later*
+  (`later|<id>`); Act now: *Trust* (`trust|<id>`: `Allow`), *Block* (`block|<id>`: `Flag`), *Later*; others: *Open* (`open|<id>`); system: *Open* (`page|home`). A click on the toast (`open|<id>`) navigates to the
   alert's part with it selected and opens its incident window (`Controller.RowOfEvent`). `review|` and `explain|` are
   still accepted from older toasts.
   Critical alerts use the reminder scenario.
@@ -383,7 +394,8 @@ details" (closed). Home groups identical "Was this you?" questions into one line
   items: *Act now* alerts, "Was this you?" and engine or sensor health. All also pops up medium alerts, bans and scans.
 * Learning week (7 days from `installedAt`): only critical detections and "Was this you?"; what was learned is counted in
   Home's week line. No wrap-up toast.
-* Rate limit: 3 per 60 s, the rest as one digest after a minute. Quiet mode: queued while a `quietProcesses` program runs,
+* `PopGate`: the same alert (part, title, program, parent) pops once per 24 h, repeats replace it silently with
+  *(xN)*; more than 5 pop-ups a day go into the digest. Rate limit: 3 per 60 s, the rest as one digest after a minute. Quiet mode: queued while a `quietProcesses` program runs,
   one summary afterwards. Engine-down warning once (heartbeat > 90 s). No notifications for events read at start-up.
 
 ## 4. Insights

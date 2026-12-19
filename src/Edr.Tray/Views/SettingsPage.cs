@@ -101,9 +101,8 @@ public sealed class SettingsPage : UserControl
 
         var searchRow = Ui.Row(8, Ui.Icon("", 16, Palette.Muted), _search, _clearSearch);
 
-        _root.Children.Add(Ui.Stack(4, Ui.T("Settings", "h1"),
-            Ui.T("PC settings need Save.", "sub"),
-            searchRow));
+        var saveNote = Ui.T("PC settings need Save.", "sub");
+        _root.Children.Add(Ui.Stack(4, Ui.T("Settings", "h1"), saveNote, searchRow));
         _you = YouSection();
         _auto = AutoSection();
         _upd = new UpdatePanel(c);
@@ -119,6 +118,8 @@ public sealed class SettingsPage : UserControl
             if (ev.Property == Expander.IsExpandedProperty && string.IsNullOrWhiteSpace(_search.Text) && _c.Prefs.AdvancedOpen("settingsPage") != _advancedBox.IsExpanded)
                 _c.Prefs.SetAdvancedOpen("settingsPage", _advancedBox.IsExpanded);
         };
+        saveNote.IsVisible = _advancedBox.IsExpanded;
+        _advancedBox.PropertyChanged += (_, ev) => { if (ev.Property == Expander.IsExpandedProperty) saveNote.IsVisible = _advancedBox.IsExpanded; };
         _root.Children.Add(_advancedBox);
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Tunnel);
     }
@@ -277,7 +278,7 @@ public sealed class SettingsPage : UserControl
                 Ui.Btn("Show the welcome tour", "", () => App.Instance?.ShowWelcome(), icon: "", tip: "The welcome screen again."))));
         items.Add(DangerZone());
         var st = _c.State.Status;
-        items.Add(Ui.T($"FreeEDR {ReadVersion()}  -  engine {st?.S("version")}  -  detect-only, password-guessing guard {(cfg.Wail2Ban.Block ? "blocking" : "report only")}  -  {_c.State.Paths.Root}", "muted"));
+        items.Add(Ui.T($"FreeEDR {ReadVersion()}  -  engine {st?.S("version")}  -  password-guessing guard {(cfg.Wail2Ban.Block ? "blocking" : "report only")}  -  {_c.State.Paths.Root}", "muted"));
 
         var fp = string.Join("\n", simple.Concat(items).Select(Ui.Fingerprint));
         if (keep is null && !force && fp == _shown && _dynamic.Children.Count > 0) { FinishRefresh(); return; }
@@ -285,8 +286,9 @@ public sealed class SettingsPage : UserControl
         _shown = fp;
         _dynamic.Children.Clear();
         _advanced.Children.Clear();
-        foreach (var fixedCard in new[] { _you, _auto }) if (fixedCard is not null) _dynamic.Children.Add(fixedCard);
+        if (_you is not null) _dynamic.Children.Add(_you);
         foreach (var i in simple) _dynamic.Children.Add(i);
+        if (_auto is not null) _advanced.Children.Add(_auto);
         if (_upd is not null) _advanced.Children.Add(_upd);
         foreach (var i in items) _advanced.Children.Add(i);
         if (form.HasChanges || keep is not null) _advancedBox.IsExpanded = true;
@@ -368,10 +370,14 @@ public sealed class SettingsPage : UserControl
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { AddSkip(); e.Handled = true; } };
         _c.AutoSkipChanged += Chips;
         Chips();
-        return Section("\uE895", "Automatic updates", "Only you. Applies at once.",
-            Row("Auto-install security fixes", cve, "On: Python security fixes install by themselves and you are told. A failed fix is retried the next day. The same switch is on the Updates page."),
-            Row("Auto-update apps", apps, "On: app updates install by themselves. Hidden apps and the apps below are left alone. The same switch is on the Updates page."),
-            Row("Never auto-update", Ui.Stack(6, chips, Ui.Row(8, box, Ui.Btn("Add", "small", AddSkip).Also(b => AutomationProperties.SetName(b, "Add to never auto-update"))), skipError), "Apps (by winget ID) that FreeEDR never updates by itself, for example a program whose new version you do not want yet. You can still update them by hand."));
+        var resetPrefs = Ui.Btn("Reset my preferences...", "ghost small", () => RestorePersonalDefaults().Observe(), icon: "", tip: "Puts every \"Just for you\" choice above back to its default, for your account only.");
+        return Section("\uE895", "More for you", "Only you. Applies at once.",
+            Row("Size", new ChoiceGroup(_sizeNormal, _sizeSmall, _sizeLarge), "How big text and buttons are. \"Large\" is easier to read."),
+            Row("Clear copied secrets", _clearSecrets, "A copied key or password is cleared from the clipboard after 60 seconds."),
+            Row("AI provider", _aiCombo, "The AI site \"Help me decide\" opens. Your names and secrets are hidden first."),
+            Row("Auto-update apps", apps, "On: app updates install by themselves. The apps below are left alone."),
+            Row("Never auto-update", Ui.Stack(6, chips, Ui.Row(8, box, Ui.Btn("Add", "small", AddSkip).Also(b => AutomationProperties.SetName(b, "Add to never auto-update"))), skipError), "Apps FreeEDR never updates by itself. Easier: Updates > the app > More options."),
+            Ui.Row(10, resetPrefs));
     }
 
     private Control YouSection()
@@ -469,21 +475,18 @@ public sealed class SettingsPage : UserControl
 
         var quietBox = BuildQuietControls();
 
-        var resetPrefs = Ui.Btn("Reset my preferences...", "ghost small", () => RestorePersonalDefaults().Observe(), icon: "", tip: "Puts every \"Just for you\" choice above back to its default, for your account only.");
 
         SyncYou();
         return Section("", "Just for you", "Only you. Applies at once.",
-            Row("Show", new ChoiceGroup(_modeSimple, _modeExpert), "Simple: 4 pages and plain words. Expert: every page and all technical details.",
-                below: Ui.Btn("Open the Trusted list", "ghost small", () => _navigate?.Invoke("allowed", null)).Also(b => b.HorizontalAlignment = HorizontalAlignment.Left)),
+            Row("Show", new ChoiceGroup(_modeSimple, _modeExpert), "Simple: 4 pages and plain words. Expert: every page and all details."),
             Row("Notify me about", notifyPills, "Pop-ups only for \"Act now\" and \"Was this you?\". Everything else waits in the app.",
                 below: _learning),
-            Row("Quiet while these run", quietBox, "While one of these runs (a game, a video call), pop-ups wait and you get one summary afterwards. Detection keeps running.",
+            Row("Quiet while these run", quietBox, "While a game or video call runs, pop-ups wait. You get one summary afterwards.",
                 f: _quietField, fill: true),
-            Row("Clear copied secrets", _clearSecrets, "A copied key or token is cleared from the clipboard after 60 seconds, so other programs cannot read it later."),
-            Row("Size", new ChoiceGroup(_sizeNormal, _sizeSmall, _sizeLarge), "How big text and buttons are in this dashboard. \"Compact\" fits more on the screen; \"Large\" is easier to read. Your account only."),
-            Row("Theme", themePills, "Dark or light colors for this dashboard. \"Same as Windows\" follows Settings > Personalization > Colors > app mode, and changes with it."),
-            Row("AI provider", _aiCombo, "The AI that \"Help me decide\" opens in your browser (Gemini is free). Your names, e-mail addresses and secrets are hidden first. If the page does not load, the question stays on the clipboard."),
-            Ui.Row(10, resetPrefs));
+            Row("Theme", themePills, "Dark or light colors. \"Same as Windows\" follows your Windows setting."),
+            Row("Auto-install security fixes", _autoCve, "On: security fixes install by themselves, and you are told."),
+            Row("Trusted", Ui.Btn("Open the Trusted list", "ghost small", () => _navigate?.Invoke("allowed", null)).Also(b => b.HorizontalAlignment = HorizontalAlignment.Left),
+                "Apps, folders and addresses you trust or block."));
     }
 
     private Control BuildQuietControls()
@@ -542,6 +545,7 @@ public sealed class SettingsPage : UserControl
         };
 
         var addRow = Ui.Wrap(_quietCustom, addBtn, _runningAppsCombo);
+        _quietCustom.IsVisible = addBtn.IsVisible = _c.Prefs.Expert;
         RefreshRunningApps();
 
         return Ui.Stack(8, _quietChips, _gameSuggestions, addRow, _quietErrorText);

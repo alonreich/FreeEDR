@@ -76,6 +76,9 @@ public partial class MainWindow : Window
 
     public static bool ShowsPage(string key, bool expert) => expert || SimplePages.Contains(key);
 
+    public static string NavKeyFor(string page, bool expert) =>
+        page == "activity" ? "all" : ShowsPage(page, expert) ? page : page == "allowed" ? "settings" : "all";
+
     private void ApplyMode()
     {
         foreach (var (k, b) in _nav) b.IsVisible = ShowsPage(k, _c.Prefs.Expert);
@@ -88,7 +91,7 @@ public partial class MainWindow : Window
         return new ListPage(_c, t.Name, t.What,
         [
             new("Open", () => OpenFirst(Rows(sec, 0)), $"Nothing open. {t.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("History", () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
+            new(Clear.LaterWord, () => Rows(sec, 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows(sec, 2), "Nothing trusted."),
             new("Blocked", () => Rows(sec, 1), "Nothing blocked."),
         ]);
@@ -104,12 +107,12 @@ public partial class MainWindow : Window
             .ToList();
     }
 
-    private readonly Border _modePill = Ui.Pill("Monitor only", Palette.Accent);
+    private readonly Border _modePill = Ui.Pill(Clear.ModeWord([]), Palette.Accent);
 
     private void RefreshModePill()
     {
         var on = EnforceConfig.Parts.Where(_c.State.Config.Enforce.On).Select(EnforceConfig.PartName).ToList();
-        var text = on.Count == 0 ? "Monitor only" : on.Count == EnforceConfig.Parts.Length ? "Enforce" : $"Enforce: {string.Join(", ", on)}";
+        var text = Clear.ModeWord(on, EnforceConfig.Parts.Length);
         var color = on.Count == 0 ? Palette.Accent : Palette.Danger;
         if (_modePill.Child is TextBlock t && t.Text != text) { t.Text = text; t.Foreground = color; _modePill.BorderBrush = Palette.Tint(color, 0x80); _modePill.Background = Palette.Tint(color, 0x2E); }
         ToolTip.SetTip(_modePill, on.Count == 0 ? "FreeEDR detects and reports; it stops nothing. Turn on \"Stop what it catches\" (Running programs), \"Lock away malware\" (Malware) or \"Block bad servers\" (Network & sign-ins) at the top of that page." : "These parts end what they catch and lock the file away (restorable).");
@@ -163,7 +166,7 @@ public partial class MainWindow : Window
         _lists["intrusion"] = new ListPage(c, intrusion.Name, intrusion.What,
         [
             new("Open", () => OpenFirst(Rows("wail2ban", 0)), $"Nothing open. {intrusion.Name} keeps watching.", CountIf: r => r.NeedsYou),
-            new("History", () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
+            new(Clear.LaterWord, () => Rows("wail2ban", 0).Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Rows("wail2ban", 2).Concat(VpnRows()), "Nothing trusted."),
             new("Blocked", () => Rows("wail2ban", 1), "Nothing blocked."),
         ], Directions, viewOf: DirectionOf);
@@ -175,13 +178,13 @@ public partial class MainWindow : Window
             new("App updates", () => Rows("apps", 0), "All apps are up to date (checked with winget). Use \"Check apps\" to look again.", Counted: true,
                 EmptyNow: () => AppsEmptyText(c.Winget)),
             new("Updated", () => Rows("cve", 1).Concat(Rows("apps", 1)), "Nothing updated yet."),
-            new("Ignored for now", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing ignored."),
+            new("Later", () => Rows("cve", 2).Concat(Rows("apps", 2)), "Nothing set aside for later."),
             new("Tools", () => [], "", () => ToolPanel.Build(c)),
         ]);
         _activity = new ListPage(c, "Alerts", "Every alert in one place. Pick a part at the top to filter.",
         [
             new("Open", () => OpenFirst(Merge(0, "malware", "edr", "sigma", "wail2ban")), "Nothing open. FreeEDR keeps watching.", CountIf: r => r.NeedsYou),
-            new("History", () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
+            new(Clear.LaterWord, () => Merge(0, "malware", "edr", "sigma", "wail2ban").Where(r => r.Muted), ReviewedEmpty),
             new("Trusted", () => Merge(2, "malware", "edr", "sigma", "wail2ban").Concat(VpnRows()), "Nothing trusted."),
             new("Blocked", () => Merge(1, "malware", "edr", "sigma", "wail2ban"), "Nothing blocked."),
             new("Messages", () => c.State.Model?.Messages ?? [], "No messages."),
@@ -323,7 +326,7 @@ public partial class MainWindow : Window
         if (page.StartsWith("activity", StringComparison.Ordinal) && selectId is not null && PageOfEvent(selectId) is { } owner) page = owner;
         if (page.IndexOf(':') is var colon and > 0) page = page[..colon];
         if (page != "activity" && !_nav.ContainsKey(page)) page = "home";
-        var navKey = page == "activity" ? "all" : page;
+        var navKey = NavKeyFor(page, _c.Prefs.Expert);
         if (_page == "settings" && page != "settings") _settings.RememberScroll();
         if (_page == "settings" && page != "settings" && _settings.HasUnsaved)
             Snack("Your settings changes are not saved yet. They wait in Settings until you save or discard them.", false, "Back to Settings", () => Navigate("settings", null));
@@ -394,7 +397,9 @@ public partial class MainWindow : Window
         }
         RefreshNavNames();
         RefreshModePill();
-        _engine.Text = _c.State.EngineAlive ? $"Engine running  ·  last check-in {ModelBuilder.FormatWhen(_c.State.Status?.S("heartbeat"), "HH:mm:ss")}" : "Engine not running";
+        var beat = ModelBuilder.FormatWhen(_c.State.Status?.S("heartbeat"), "HH:mm:ss");
+        _engine.Text = Clear.HeaderLine(_c.State.EngineAlive, _c.Prefs.Expert, beat);
+        ToolTip.SetTip(_engine, _c.State.EngineAlive ? $"FreeEDR's engine is running, last check-in {beat}." : "FreeEDR's engine is not running. Home has a Restart button.");
         _engine.Foreground = _c.State.EngineAlive ? Palette.Muted : Palette.Danger;
         RefreshPage();
         RefreshSettingsBadge();
@@ -406,7 +411,7 @@ public partial class MainWindow : Window
 
     private void RefreshNavNames()
     {
-        var current = _page == "activity" ? "all" : _page;
+        var current = NavKeyFor(_page, _c.Prefs.Expert);
         foreach (var k in _nav.Keys)
         {
             var parts = new List<string> { NavLabel(k) };

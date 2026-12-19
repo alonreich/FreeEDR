@@ -167,15 +167,14 @@ public sealed class WelcomeWindow : Window
         ok.IsDefault = true;
         ok.HorizontalAlignment = HorizontalAlignment.Right;
         Closing += (_, e) => { if (!Finished && !e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing) Skipped = true; };
-        var trustText = trusted.Count == 0
-            ? "No app needs to be trusted on this PC."
-            : $"FreeEDR trusts only its own tested apps that it found here ({string.Join(", ", trusted.Select(p => p.Name))}), and only when they carry their maker's real signature. Change it any time under Trusted.";
+        var trustText = Clear.WelcomeTrustLine(trusted.Count);
+
         var body = Ui.Stack(18,
             Ui.Header(new Image { Source = ShieldIcon.Bitmap(ShieldState.Protected, 128), Width = 72, Height = 72 },
                 Ui.T("You're protected", "h1"), Ui.T("FreeEDR watches this PC and tells you when something needs you. You don't need to do anything else.", "sub")),
             Ui.Card(Ui.Stack(6,
                 Ui.T("When something needs you", "h3"),
-                Ui.T("A pop-up appears. Click it, read the one plain sentence, and choose one of up to three buttons. Not sure? Press \"Help me decide\".", "sub").Also(t => t.TextWrapping = TextWrapping.Wrap))),
+                Ui.T(Clear.WelcomePopLine, "sub").Also(t => t.TextWrapping = TextWrapping.Wrap))),
             Ui.T(trustText, "muted").Also(t => t.TextWrapping = TextWrapping.Wrap));
         var root = new DockPanel { Margin = new Thickness(32, 28) };
         DockPanel.SetDock(ok, Dock.Bottom);

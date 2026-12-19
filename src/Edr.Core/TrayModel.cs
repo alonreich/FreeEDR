@@ -28,6 +28,7 @@ public sealed record Row
     public string Risk { get; init; } = "";
     public bool Learned { get; init; }
     public bool AutoClosed { get; init; }
+    public bool LaterBefore { get; init; }
     public bool NeedsYou => Verdict == Verdicts.NeedsYou && !Muted;
 
     public bool Equals(Row? other) => ReferenceEquals(this, other);

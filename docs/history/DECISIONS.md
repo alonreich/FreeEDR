@@ -673,3 +673,26 @@ RDP open on Public, Defender CFA audit for the owner's dev app, VPN-connected in
   red only for Act now, yellow only for "Was this you?"; no pop-up for probably-fine alerts. A specific program or
   address of one PC (an own app, an own VPN address) stays a per-PC *Trust*. "Log cleared" stays "Was this you?". Python
   security problems: one event per package.
+
+## 13. UI/UX audit 14 (2026-12-19)
+
+All 16 findings confirmed by the owner and fixed (tests: `UiAudit14Tests`, attack corpus also in 04-PenTest).
+
+| ID | Title | Decision |
+|---|---|---|
+| 1 | Signed parent hides real attacks | Explorer, Office, browsers, mail, PDF readers, archivers and LOLBins never count as the signed maker; never-allow rules (credential theft, ransomware, tampering, Office shell, IFEO/Winlogon hijack, Defender exclusion, new admin) are never downgraded by signature, repeat count or known command line. |
+| 2 | Home hides the questions (regression) | Home lists what needs you in Simple and Expert. |
+| 3 | Red pop-up has no choices | Act-now and "Was this you?" pop-ups carry Trust / Block / Later. |
+| 4 | Same red alert pops again | One pop-up per alert key per 24 h; repeats update it silently with a count; at most 5 pop-ups a day, the rest in one summary. |
+| 5 | Later comes back red | A repeat after Later is yellow and does not pop up, unless it got more severe. |
+| 6 | Buttons are not Trust/Block/Later | Trust / Block / Later on every alert, card, pop-up and review step; the exact action stays in the tooltip. |
+| 7 | Later list has four names | One name: Later (tabs, pills, reasons, buttons). |
+| 8 | Questions use other buttons | "Was this you?" uses the same three: Trust = it was me, Block = it was not, Later. |
+| 9 | Attack tests stop too early | Every malicious corpus sample, with every program signed, must reach the user (red for High and Critical); runs in 04-PenTest. |
+| 10 | Code folders are not calm | Build-noise rules from a folder with project markers are probably fine by themselves, in the tray and in Enforce; Critical and never-allow rules stay; never AppData, Temp, Downloads, ProgramData, Windows, Program Files. |
+| 11 | "What happened" said three times | Two-line box (What happened, Do) under a danger pill; the step-by-step and advice sit in a closed "More about this". |
+| 12 | Setup says the wrong thing | "Watches this PC and warns you. You choose what to block." Upgrade and clean-install texts in plain words. |
+| 13 | Basic settings too long | Just for you = 6 rows; size, clipboard, AI provider and app auto-update move to "More for you" under Advanced settings. |
+| 14 | Header speaks engineer | "Protection on/off" and "Warn only / Blocking on"; the heartbeat time moves to the tooltip (Expert keeps it). |
+| 15 | Welcome is a wall of names | One count line and one pop-up line; the names are under Trusted. |
+| 16 | Trusted page has no tab | In Simple, Settings stays highlighted while Trusted is open. |

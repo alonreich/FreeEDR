@@ -37,7 +37,7 @@ public static partial class ToastLink
         return verb switch
         {
             "open" or "page" => args,
-            "explain" or "review" or "me" when arg.Length > 0 => $"open|{arg}",
+            "explain" or "review" or "me" or "trust" or "block" or "later" when arg.Length > 0 => $"open|{arg}",
             _ => "page|home",
         };
     }

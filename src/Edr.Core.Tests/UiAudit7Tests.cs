@@ -25,13 +25,13 @@ public class UiAudit7Tests
         var (main, more) = ActionBuilder.MainChoices(Acts(row));
         Assert.True(main.Count <= 3);
         Assert.Equal([ActionKind.Allow, ActionKind.Flag, ActionKind.MarkReviewed], main.Select(a => a.Kind));
-        Assert.Equal(["It's fine", "Block it", "Ask me later"], main.Select(a => Clear.Simple(a, main)));
+        Assert.Equal(["Trust", "Block", "Later"], main.Select(Clear.Simple));
         Assert.Contains(more, a => a.Kind == ActionKind.ExplainForDummies);
 
         var login = R("""{"id":"2","blade":"wail2ban","kind":"login","ip":"203.0.113.9","title":"Successful login as a from 203.0.113.9 (public internet)","severity":"High"}""");
         var pinned = new Row { Kind = "event", Sec = "wail2ban", Cols = [], Ev = login, Group = [login], Pinned = true };
         var p = ActionBuilder.MainChoices(Acts(pinned)).Main;
-        Assert.Equal([ActionKind.ItWasMe, ActionKind.Flag, ActionKind.ExplainForDummies], p.Select(a => a.Kind));
+        Assert.Equal([ActionKind.ItWasMe, ActionKind.Flag, ActionKind.MarkReviewed], p.Select(a => a.Kind));
         Assert.Contains("More options", Src(@"src\Edr.Tray\Views\ActionBar.cs"));
     }
 
@@ -57,7 +57,7 @@ public class UiAudit7Tests
         Assert.Contains(Catalog.Modules, m => m.Name == "Updates");
         var mw = Src(@"src\Edr.Tray\MainWindow.axaml.cs");
         Assert.DoesNotContain("new(\"Reviewed\"", mw);
-        Assert.Contains("new(\"Ignored for now\"", mw);
+        Assert.Contains("new(\"Later\"", mw);
         Assert.Contains("\"Password-guessing guard\"", Src(@"src\Edr.Tray\Views\SettingsPage.cs"));
     }
 
@@ -67,7 +67,8 @@ public class UiAudit7Tests
         var n = Src(@"src\Edr.Tray\Services\Notifier.cs");
         Assert.DoesNotContain("Explain for Dummies", n);
         Assert.DoesNotContain("Mark reviewed", n);
-        Assert.Contains("buttons.Add((\"Open\"", n);
+        Assert.Contains("PopGate.Buttons(id, pinned, act)", n);
+        Assert.Equal(["Open"], PopGate.Buttons("e1", false, false).Select(b => b.Label));
         var c = Src(@"src\Edr.Tray\Controller.cs");
         Assert.Contains("if (RowOfEvent(arg) is { } row) IncidentRequested?.Invoke(row);", c);
         Assert.Contains("case \"no\" when ev is not null:", c);
@@ -97,7 +98,8 @@ public class UiAudit7Tests
     {
         var s = Src(@"src\Edr.Tray\Views\SettingsPage.cs");
         Assert.Contains("\"Advanced settings\"", s);
-        Assert.Contains("foreach (var fixedCard in new[] { _you, _auto })", s);
+        Assert.Contains("if (_you is not null) _dynamic.Children.Add(_you);", s);
+        Assert.Contains("if (_auto is not null) _advanced.Children.Add(_auto);", s);
         Assert.Contains("_advanced.Children.Add(_upd)", s);
         Assert.Contains("Row(\"Size\"", s);
         Assert.Contains("public static double ScaleOf(string size)", Src(@"src\Edr.Tray\MainWindow.axaml.cs"));

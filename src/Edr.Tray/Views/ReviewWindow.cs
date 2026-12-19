@@ -54,9 +54,9 @@ public sealed class ReviewWindow : Window
         var buttons = new WrapPanel();
         foreach (var a in main)
         {
-            var label = Clear.Simple(a, main);
+            var label = Clear.Simple(a);
             var cls = a.Style.Length > 0 ? a.Style : a.Primary ? "primary" : "";
-            var b = Ui.Btn(label, cls, () => Do(a, r).Observe(), tip: label != a.Label ? a.Label : null);
+            var b = Ui.Btn(label, cls, () => Do(a, r).Observe(), tip: label != a.Label ? $"{a.Label}: {Clear.SimpleTip(a)}" : Clear.SimpleTip(a));
             b.IsEnabled = _c.CanRun(a) && !_busy;
             b.MinHeight = 40;
             b.Padding = new Thickness(18, 8);
