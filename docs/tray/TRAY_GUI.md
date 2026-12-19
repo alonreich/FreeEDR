@@ -282,6 +282,10 @@ private addresses untouched), with `PromptMask.Legend` in the prompt; the proces
   under the details header and is the first block of the incident Summary; Home card tooltips carry the chain as text.
   Network facts *Connected to* / *Owner* (`RowItem.OwnerOf` = `EdrInputs.OwnerOf`, from the engine's owner cache).
 
+* **Quiet out of the box (2026-12-19).** A security fix is *Act now* only when its flaw is on the CISA known-exploited
+  list (`exploited`); other high/critical fixes are *Update soon* (blue Updates badge "Python packages: N updates
+  waiting"). Learned rows (first week) and rows without a repeat for 7 days are closed by themselves (DETECTION.md §13).
+  The broad-trust dialog says a folder trust hides malware too and that risky trusts end after 30 unused days.
 * **UI audit 10 (2026-12-14).** Security fixes rated *Act now* (`Verdicts.UrgentFixes`) count in Home's traffic light,
   `GetOverall` (tray icon) and a red Updates badge, and get a Home banner (*Install fixes* / *Open Updates*); *Show me*
   opens Updates when no Act-now alert exists. Home cards: `HomePage.CardsToShow` shows at most 3 Act-now cards when
@@ -361,7 +365,8 @@ details" (closed). Home groups identical "Was this you?" questions into one line
   still accepted from older toasts.
   Critical alerts use the reminder scenario.
 * Levels (Settings, per account): critical / important (default) / all. Always: health problems, "Was this you?", tool updates.
-* Learning week (7 days from `installedAt`): only critical detections and "Was this you?"; then one wrap-up.
+* Learning week (7 days from `installedAt`): only critical detections and "Was this you?"; then one wrap-up that says how
+  many normal things were learned (`TrayModel.Learned`) and opens Everything.
 * Rate limit: 3 per 60 s, the rest as one digest after a minute. Quiet mode: queued while a `quietProcesses` program runs,
   one summary afterwards. Engine-down warning once (heartbeat > 90 s). No notifications for events read at start-up.
 

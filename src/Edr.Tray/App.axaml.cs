@@ -155,7 +155,10 @@ public partial class App : Application
         {
             _c.Prefs.LearningSummaryShown = true;
             var s = PeriodSummary.Compute(_c.State.Inputs.Events, inst, now, _c.IsOpenEvent());
-            _c.Notifier.Show("Learning week finished", $"{s.OneLine} Check the suggestions on Home.", "page|home", [("Open FreeEDR", "page|home")]);
+            var learned = _c.State.Model?.Learned ?? 0;
+            _c.Notifier.Show("Learning week finished",
+                (learned > 0 ? $"FreeEDR learned {learned} normal thing{(learned == 1 ? "" : "s")} done by signed programs and keeps them quiet. " : "") + $"{s.OneLine} Review them under Everything.",
+                "page|all", [("Review", "page|all"), ("Open FreeEDR", "page|home")]);
             _c.Prefs.LastWeeklySummary = now.ToString("s");
             return;
         }
@@ -198,7 +201,8 @@ public partial class App : Application
 
     private bool IsQuiet(Edr.Core.Rec e)
     {
-        if (_c is null || e.S("blade") is "system" or "wail2ban") return false;
+        if (_c is null || e.S("blade") is "system") return false;
+        if (e.S("blade") is "wail2ban" && e.S("kind") is not "login") return false;
         return _c.RowOfEvent(e.S("id")) is { } r && !r.Pinned && (r.Muted || r.List == 2 || r.Verdict is Edr.Core.Verdicts.ProbablyFine or Edr.Core.Verdicts.Info);
     }
 

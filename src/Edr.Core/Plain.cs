@@ -18,7 +18,8 @@ public static class Verdicts
         if (r.Verdict == NeedsYou) return rank >= 3 ? ("Act now", Act) : ("Check", Check);
         if (r.Verdict is ProbablyFine or Info) return ("FYI", Fyi);
         if (r.Kind == "defender" && Defender.IsOwnAlert(r.Ev)) return ("Check", Check);
-        if (r.Kind is "cve" or "defender") return rank >= 3 ? ("Act now", Act) : rank == 2 ? ("Check", Check) : ("FYI", Fyi);
+        if (r.Kind == "cve") return r.Entry?.T("exploited") == true ? ("Used in attacks: update now", Act) : rank >= 3 ? ("Update soon", Check) : ("FYI", Fyi);
+        if (r.Kind == "defender") return rank >= 3 ? ("Act now", Act) : rank == 2 ? ("Check", Check) : ("FYI", Fyi);
         return ("", "");
     }
 

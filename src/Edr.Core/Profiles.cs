@@ -113,11 +113,13 @@ public static class Profiles
                 "Office Click-to-Run: its update service and the scheduled tasks it creates.",
                 [$@"{pf}\Common Files\microsoft shared\ClickToRun"],
                 [new("realtime", Rule: "*", Image: $@"{pf}\Common Files\microsoft shared\ClickToRun\*"),
-                 new("realtime", Rule: "Scheduled task created from command line", Parent: $@"{pf}\Common Files\microsoft shared\ClickToRun\*", Ancestors: 1)]),
+                 new("realtime", Rule: "Scheduled task created from command line", Parent: $@"{pf}\Common Files\microsoft shared\ClickToRun\*", Ancestors: 1),
+                 new("realtime", Rule: "Scheduled task created from command line", Image: $@"{sysRoot}\System32\schtasks.exe", Parent: $@"{pf}\Microsoft Office\root\Integration\Integrator.exe", Detail: @"*/tn ""Microsoft\Office\*")]),
             new("google-drive", "Google Drive", true, "app",
-                "Google Drive for desktop (any version): its start-up entry and everything it runs from its install folder.",
+                "Google Drive for desktop (any version): its start-up entry, everything it runs from its install folder, and Google's updater setting its start-up entry.",
                 [$@"{pf}\Google\Drive File Stream"],
-                [new("realtime", Rule: "*", Image: $@"{pf}\Google\Drive File Stream\*")]),
+                [new("realtime", Rule: "*", Image: $@"{pf}\Google\Drive File Stream\*"),
+                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: $@"{sysRoot}\SystemTemp\GoogleUpdater_*\setup.exe", Detail: $@"*\CurrentVersion\Run\GoogleDriveFS = ""{pf}\Google\Drive File Stream\*")]),
             new("razer", "Razer (Synapse / Cortex / App Engine)", true, "app",
                 "Razer software from its install folders (start-up entries, updates).",
                 [$@"{pf}\Razer", $@"{pf86}\Razer"],
@@ -127,10 +129,12 @@ public static class Profiles
                 [],
                 [new("realtime", Rule: "Startup entry added or changed (Run key)", Detail: @"*\CurrentVersion\RunOnce\*")]),
             new("edge", "Microsoft Edge & WebView (browser updates)", true, "app",
-                "Microsoft Edge and WebView updates: cleanup tasks in RunOnce (msedge_cleanup).",
+                "Microsoft Edge and WebView updates: cleanup tasks in RunOnce (msedge_cleanup), and Edge's own \"start with Windows\" entry (MicrosoftEdgeAutoLaunch).",
                 [$@"{pf86}\Microsoft\Edge\Application\msedge.exe", $@"{pf}\Microsoft\Edge\Application\msedge.exe", $@"{pf86}\Microsoft\EdgeWebView\Application\msedgewebview.exe"],
                 [new("realtime", Rule: "Startup entry added or changed (Run key)", Image: @"*\Microsoft\Edge*\Application\*\Installer\setup.exe", Detail: "*msedge_cleanup*"),
-                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: $@"{sysRoot}\System32\runonce.exe", Detail: "*msedge_cleanup*")]),
+                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: $@"{sysRoot}\System32\runonce.exe", Detail: "*msedge_cleanup*"),
+                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: $@"{pf86}\Microsoft\Edge\Application\msedge.exe", Signer: "Microsoft Corporation", Detail: $@"*\CurrentVersion\Run\MicrosoftEdgeAutoLaunch_* = ""{pf86}\Microsoft\Edge\Application\msedge.exe""*"),
+                 new("realtime", Rule: "Startup entry added or changed (Run key)", Image: $@"{pf}\Microsoft\Edge\Application\msedge.exe", Signer: "Microsoft Corporation", Detail: $@"*\CurrentVersion\Run\MicrosoftEdgeAutoLaunch_* = ""{pf}\Microsoft\Edge\Application\msedge.exe""*")]),
             new("zoom", "Zoom Workplace (meeting launcher)", true, "app",
                 "Zoom temporary web joiner / launcher executed from Downloads when joining a meeting from a browser (signed by Zoom Video Communications, Inc.).",
                 [$@"{pr}\*\AppData\Roaming\Zoom\bin\Zoom.exe", $@"{pf}\Zoom\bin\Zoom.exe", $@"{pf86}\Zoom\bin\Zoom.exe"],
@@ -206,7 +210,7 @@ public static class Profiles
     public static bool CoversSigma(string profileId, string title) =>
         Get(profileId) is { } p && p.Entries.Any(e => e.List == "sigma" && (e.Title == title || e.Title == "*"));
 
-    public static readonly string[] RefreshedOnUpgrade = ["claude-code", "openai-codex", "powershell-store","vcpkg", "antigravity", "edge", "wpbbin", "keypulse", "freesnip", "onedrive", "teams", "vscode", "git", "docker", "chrome", "razer"];
+    public static readonly string[] RefreshedOnUpgrade = ["claude-code", "openai-codex", "powershell-store","vcpkg", "antigravity", "edge", "wpbbin", "keypulse", "freesnip", "onedrive", "teams", "vscode", "git", "docker", "chrome", "razer", "office", "google-drive", "dotnet-sdk"];
 
     public static readonly string[] Retired = ["freeedr-build"];
 

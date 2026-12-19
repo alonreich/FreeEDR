@@ -118,6 +118,7 @@ internal sealed class Scanner(Context ctx)
             StartupCheck(result, Step, log, ct);
             Sigma(result, Step, log, ct);
             Osv(result, Step, log, ct);
+            await KnownExploitedAsync(result, Step, ct);
             await ToolVersionsAsync(result, Step, ct);
         }
         catch (OperationCanceledException) { Step("Scan", false, "stopped (paused, or running over 2 hours)"); }
@@ -500,6 +501,37 @@ internal sealed class Scanner(Context ctx)
         step("EDR tool version check", ok > 0, string.Join(", ", parts));
     }
 
+    private async Task KnownExploitedAsync(JsonObject result, StepFn step, CancellationToken ct)
+    {
+        const string name = "Known exploited vulnerabilities (CISA list)";
+        var vulns = result.Arr("vulns").OfType<JsonObject>().ToList();
+        if (vulns.Count == 0) return;
+        var file = ctx.Paths.KevFile;
+        var tmp = file + ".download";
+        var note = "";
+        try
+        {
+            await DownloadBounded(Tools.Http, KnownExploited.Url, tmp, KnownExploited.MaxBytes, ct);
+            var fresh = KnownExploited.ParseFeed(await File.ReadAllTextAsync(tmp, ct));
+            if (fresh.Count >= KnownExploited.MinIds) await File.WriteAllLinesAsync(file, fresh.Order(StringComparer.Ordinal), ct);
+            else note = "the downloaded list was nearly empty, kept the saved one";
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException || (e is TaskCanceledException && !ct.IsCancellationRequested))
+        {
+            note = $"download failed ({e.Message}), used the saved list";
+        }
+        finally
+        {
+            try { File.Delete(tmp); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        ct.ThrowIfCancellationRequested();
+        var ids = File.Exists(file) ? KnownExploited.ReadIds(File.ReadLines(file)) : [];
+        var marked = KnownExploited.Mark(vulns, ids);
+        step(name, ids.Count > 0, ids.Count == 0
+            ? $"no list yet ({note}): every update stays a normal update"
+            : $"{marked} of {vulns.Count} vulnerabilities are being used in real attacks{(note.Length > 0 ? $" ({note})" : "")}");
+    }
+
     internal static bool OsvListReplaced(JsonObject res) =>
         res.Objects("steps").Any(s => s.Str("name").Contains("OSV", StringComparison.Ordinal) && s.Truthy("ok") && !s.Truthy("skipped"));
 
@@ -526,7 +558,8 @@ internal sealed class Scanner(Context ctx)
                 if (title.Length == 0 || Ps.Match(title, @"\(Sysmon Alert\)$")) continue;
                 if (!seen.Add($"{title}|{hit.Str("computer")}|{hit.Str("channel")}|{hit.Str("recordId")}")) continue;
                 var sp = SigmaProcess.FromDetails(hit.Str("details"));
-                var sev = Ps.Match(hit.Str("level"), "^crit") || Ps.Match(title, "Severe") ? "Critical" : "High";
+                if (!ctx.State.IsPaused("realtime") && Calm.IsLiveTwin(title, hit.Str("level"), hit.Str("details"))) continue;
+                var sev = Calm.SigmaSeverity(title, hit.Str("level"), sp, signers.SignerOf);
                 if (Ps.Match(title, Catalog.DefenderSigmaTitles))
                 {
                     if (Defender.NotDetectionEvents.Contains(hit.Str("eventId"))) continue;
@@ -602,12 +635,15 @@ internal sealed class Scanner(Context ctx)
                 var title = vs.Count == 1
                     ? $"{worst.Str("cve")} in {worst.Str("package")} {worst.Str("version")} (fixed in {worst.Str("fixed")})"
                     : $"{worst.Str("package")} {worst.Str("version")}: {vs.Count} security problems (update to {fix})";
-                ctx.Event("cve", worst.Str("severity").Length > 0 ? worst.Str("severity") : "Medium", title, worst.Str("package"), worst.Str("summary"),
+                var exploited = vs.Any(v => v.Truthy("exploited"));
+                var cveSev = exploited ? "Critical" : (Catalog.Rank(worst.Str("severity")) ?? 2) >= 3 ? "Medium" : worst.Str("severity").Length > 0 ? worst.Str("severity") : "Medium";
+                ctx.Event("cve", cveSev, exploited ? $"{title} - used in real attacks" : title, worst.Str("package"), worst.Str("summary"),
                           new()
                           {
                               ["cve"] = worst.Str("cve"), ["vulnId"] = worst.Str("id"), ["package"] = worst.Str("package"), ["version"] = worst.Str("version"), ["fixed"] = fix,
                               ["path"] = worst.Str("path"), ["owner"] = worst.Str("owner").Length > 0 ? worst.Str("owner") : null,
                               ["cves"] = vs.Count > 1 ? vs.Select(v => v.Str("cve")).Distinct().ToJsonArray() : null,
+                              ["exploited"] = exploited ? true : null,
                           });
             }
             ctx.State.SetSeen("cveSeen", cveSeen, 50000);

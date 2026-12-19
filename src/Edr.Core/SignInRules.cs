@@ -27,6 +27,14 @@ public static partial class SignInRules
         return new System.Net.IPAddress([.. parts.Take(6), .. new byte[10]]) + "/48";
     }
 
+    public static string WideNetworkOf(string ip)
+    {
+        if (Ip.Normalize(ip) is not { } n) return ip;
+        if (!n.Contains(':')) return string.Join('.', n.Split('.').Take(2)) + ".0.0/16";
+        var parts = System.Net.IPAddress.Parse(n).GetAddressBytes();
+        return new System.Net.IPAddress([.. parts.Take(4), .. new byte[12]]) + "/32";
+    }
+
     public static SshLine? ParseSsh(string? payload)
     {
         var p = payload ?? "";

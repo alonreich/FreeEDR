@@ -68,6 +68,7 @@ internal sealed class Context
     public Blocklist Blocks { get; }
     public SettingsGuard Guard { get; }
     public ProvenCommands Proven { get; } = new();
+    public StartupValues Startup { get; } = new();
     public AllowHits AllowHits { get; } = new();
     public DateTime Started { get; } = DateTime.Now;
 

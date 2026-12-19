@@ -23,6 +23,7 @@ public sealed class EdrInputs
     public List<string> BuiltIn { get; } = [];
     public List<Rec> PatchEvents { get; } = [];
     public Rec? Owners { get; set; }
+    public DateTime? Now { get; set; }
 
     public string OwnerOf(string ip)
     {

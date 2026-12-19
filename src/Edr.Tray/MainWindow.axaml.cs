@@ -729,7 +729,7 @@ public static class ModuleStatus
         if (t.Key == "updates")
         {
             int cve = m.Sec["cve"].Count, apps = m.Sec["apps"].Count;
-            if (cve > 0) return (Verdicts.UrgentFixes(m).Count > 0 ? Palette.Danger : Palette.Warn, $"{cve} security fix{(cve == 1 ? "" : "es")} waiting" + (apps > 0 ? $", {Ui.Plural(apps, "app update")}" : ""));
+            if (cve > 0) return (Verdicts.UrgentFixes(m).Count > 0 ? Palette.Danger : Palette.Info, $"Python packages: {Ui.Plural(cve, "update")} waiting" + (apps > 0 ? $", {Ui.Plural(apps, "app update")}" : ""));
             if (apps > 0) return (Palette.Info, $"{Ui.Plural(apps, "app update")} available (optional)");
             return (Palette.Ok, "On - all up to date");
         }

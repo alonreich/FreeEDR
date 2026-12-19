@@ -88,8 +88,8 @@ public sealed class HomePage : UserControl
         var install = Ui.Btn(rows.Count == 1 ? "Install fix" : "Install fixes", "primary small", () => _c.Run(new TrayAction(ActionKind.UpdateCve, ""), rows).Observe());
         install.IsEnabled = !_c.Jobs.Busy;
         var act = Ui.Row(6, install, Ui.Btn("Open Updates", "small", () => _navigate("updates", null)));
-        return Banner("", Palette.Danger, rows.Count == 1 ? "1 urgent security fix" : $"{rows.Count} urgent security fixes",
-            $"{names}{(rows.Count > 3 ? ", ..." : "")}. Known attacks work against these until they are updated.", act);
+        return Banner("", Palette.Danger, rows.Count == 1 ? "1 update fixes a flaw used in real attacks" : $"{rows.Count} updates fix flaws used in real attacks",
+            $"{names}{(rows.Count > 3 ? ", ..." : "")}. Criminals already use these flaws (US CISA list). Update now.", act);
     }
 
     public static bool HeroRestarts(bool engineAlive, string overallKey) => !engineAlive && overallKey == "down";

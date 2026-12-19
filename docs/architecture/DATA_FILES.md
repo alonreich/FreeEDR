@@ -17,7 +17,8 @@ C:\Program Files\FreeEDR\
   data\events.jsonl (+ events-<time>.jsonl, 5 kept; rotation at 20 MB)   admin-only: every account's activity
   data\views\<SID>\events.jsonl (+ 1 archive), data\views\<SID>\cve-current.json   each account's own copy (§5)
   data\status.json            engine heartbeat and state (§3), every 15 s
-  data\state.json             pauses, scan bookkeeping, already-reported sets, sysmonOk, w2bReported (report-only Wail2Ban: last reported failure per address),
+  data\kev-ids.txt            CVE ids of the CISA known-exploited list (public data; last good download)
+  data\state.json             pauses, scan bookkeeping, already-reported sets (also startupValues: hashed Run-key values), sysmonOk, w2bReported (report-only Wail2Ban: last reported failure per address),
                               lastAlive / lastStop (engine downtime), moduleHealth (module checks), settingsSealed,
                               vpnGateways (VPN gateways on no threat list; Sigma alerts from them are Info)
   data\integrity.json         HMAC tags of edr-config.json, exclusions.json, blocklist.json (admin-only; key config\integrity.key)

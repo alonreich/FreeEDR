@@ -434,6 +434,8 @@ internal sealed class Realtime : IDisposable
             if (parent.Length > 0 && !extra.ContainsKey("parentPid") && lineage is { Count: > 0 } l0 && l0[0].Pid > 4) extra["parentPid"] = l0[0].Pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
+        if (_ctx.Startup.IsRepeat(r.Id, rule, detail)) return;
+
         if (!_ctx.State.IsPaused("malware"))
         {
             if (KnownMalware(hash) is { } name)

@@ -85,6 +85,7 @@ public sealed class EdrPaths
     public string ScanLog => Path.Combine(DataDir, "scan.log");
     public string ScanResultFile => Path.Combine(DataDir, "scan-result.json");
     public string CveFile => Path.Combine(DataDir, "cve-current.json");
+    public string KevFile => Path.Combine(DataDir, "kev-ids.txt");
     public string BaselineFile => Path.Combine(DataDir, "preinstall.json");
     public string ManagedFile => Path.Combine(DataDir, "managed.json");
     public string UpgradePendingFile => Path.Combine(DataDir, "upgrade-pending.json");

@@ -67,6 +67,7 @@ internal sealed class NetWatch(Context ctx) : IDisposable
     public void WantOwner(JsonObject alert)
     {
         var ip = alert.Str("destIp");
+        if (ip.Length == 0 && Ps.Eq(alert.Str("blade"), "wail2ban") && Ps.Eq(alert.Str("kind"), "login")) ip = alert.Str("ip");
         if (ip.Length == 0 || alert.Str("owner").Length > 0 || !Lookups.IsPublicIp(ip) || _ownerWanted.Count > 200) return;
         _ownerWanted.Enqueue(ip);
     }
@@ -81,7 +82,7 @@ internal sealed class NetWatch(Context ctx) : IDisposable
         {
             var recent = new List<Rec>();
             new EventTail(ctx.Paths.EventsFile).ReadNew(recent, null, drainAll: true);
-            foreach (var e in recent.Where(e => Ps.Eq(e.S("blade"), "realtime") && e.T("destIp")).TakeLast(100)) WantOwner(e.Obj);
+            foreach (var e in recent.Where(e => (Ps.Eq(e.S("blade"), "realtime") && e.T("destIp")) || (Ps.Eq(e.S("blade"), "wail2ban") && Ps.Eq(e.S("kind"), "login"))).TakeLast(100)) WantOwner(e.Obj);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ctx.Log.Warn($"Owner catch-up skipped: {e.Message}"); }
     }

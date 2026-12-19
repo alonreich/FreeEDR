@@ -109,7 +109,9 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   `C:\Tools\app.exe → connected to → 198.51.100.7:443`); when Windows did not record the program it says so. Log-check
   alerts have a plain title (the rule's name is under *Technical details*, with its MITRE ATT&CK technique). The same
   alert repeating more than 20 times a day is recorded once an hour with a count, and the log check reports the same
-  activity once a week. Sign-ins: one *Yes, it was me* covers that account from the same network (/24) for 30 days,
+  activity once a week, and not again for an event the live check already showed. A program that writes the same start-up
+  entry again is not reported again. Alerts with no repeat for 7 days close by themselves. Sign-ins: one *Yes, it was me*
+  covers that account from the same network (/24, or nearby addresses of the same internet provider) for 30 days,
   sign-ins through your VPN gateway and accounts locked by wrong passwords typed at this PC are only for your information.
   **Your code folder**: when several alerts come from programs you build (for example under `C:\Source\` or another
   folder holding your projects), Home suggests trusting that one folder. Select rows: the **details pane** shows *What
@@ -150,7 +152,8 @@ Network & sign-ins and Sigma) is one row, marked *seen by Running programs + Sig
   and tells you the list is full.
 * **Updates**: *App updates* (winget, listed right after start and after every check; right-click or *Update now*
   asks first, then opens one winget window per app; **Update all apps**; **Check apps**; before the first check it says
-  the apps were not checked yet), *Security fixes* (Python packages with a known hole and a fix; both lists show
+  the apps were not checked yet), *Security fixes* (Python packages with a known hole and a fix; red only when criminals
+  already use that hole, per the US CISA list, otherwise a calm "update soon"; both lists show
   their count, and the tab opens on the one that has something waiting), *Updated*, *Hidden*, and **Tools** (Hayabusa, YARA,
   OSV-Scanner, Velociraptor: version and whether a newer one exists. *Update to x.y* works for a tool whose releases are
   digitally signed by its publisher (Velociraptor): the download must carry that signature and match the SHA256
@@ -312,7 +315,8 @@ switch differs from what is applied; one confirmation, one administrator prompt)
 * **Settings ▸ Notify me about** (this account only): *Critical only* · *Important (recommended)* (default: high and
   critical detections, sign-in attacks, scans you started) · *All alerts* (also medium alerts and every scan result). "Was this
   you?" questions, sensor problems and tool updates always notify.
-* **Learning week**: for 7 days after the install only critical alerts (and "Was this you?") notify; then one summary.
+* **Learning week**: for 7 days after the install only critical alerts (and "Was this you?") notify, and what signed
+  programs normally do is learned and kept quiet; then one summary says how much was learned.
 * Bursts: at most 3 per minute; the rest arrive as one "N more alerts" notification.
 * **Quiet mode**: while a program from *Settings ▸ Just for you ▸ Quiet while these run* runs (default: Fortnite),
   notifications wait; you get one summary afterwards. Each account has its own list (no administrator prompt).

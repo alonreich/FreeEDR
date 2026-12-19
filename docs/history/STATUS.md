@@ -4,6 +4,9 @@ Read for: knowing what is already broken or pending before you start, so you do 
 file when you close or open an item. Closed audit findings: [DECISIONS.md](DECISIONS.md) §11.
 
 ## Test bundle
+* **Quiet out of the box (2026-12-19)**, after `dev_build.cmd` (WARN: unsigned + H5; the tray link needs `vswhere.exe` on
+  PATH), not installed: `TEST RESULT: OK  pass=894 fail=0 warn=2 skip=1`. WARNs: installed build older than the repository
+  build; the noise check counts MSBuild / PowerShell alerts recorded before these rules.
 * **Owner round 2026-11-30** (Enforce, speed, noise, UI audit 1-16), after `dev_build.cmd` (WARN: unsigned + H5) and an
   approved install: `TEST RESULT: OK  pass=801 fail=0 warn=1 skip=1` (the known noise-check WARN counts alerts recorded
   before the new noise rules). `Win32_SetClipboardText_succeeds_for_non_empty_text` also fails in a session where no
@@ -32,6 +35,7 @@ file when you close or open an item. Closed audit findings: [DECISIONS.md](DECIS
 ## Built, not installed (details: [DECISIONS.md](DECISIONS.md) §11; tests named per round)
 | Round (date) | Tests | Still to verify on an install / live |
 |---|---|---|
+| Quiet out of the box (12-19): Sigma twins, Run-key value memory, CISA known-exploited fixes, learning week, auto-close, owner-matched sign-ins, broad-trust expiry, Edge/Office/Google updater profiles | `QuietOutOfTheBoxTests` | the CISA list download as SYSTEM (`data\kev-ids.txt`), no Sigma twin after a real MSBuild connection, one Edge AutoLaunch alert at most, the learning-week toast count, a broad trust removed after 30 unused days |
 | Security hygiene (11-13), QA 5 (11-14), QA 6 (11-15) | `SecurityHygieneTests`, `QaRound5Tests`, `QaRound6Tests` | - |
 | Architecture audit 1 (11-15) | `ArchitectureAuditTests` | a real install/repair ACL pass, bans through the firewall worker, the sandboxed yarac64 precompile |
 | Architecture audit 2 (11-15) | `ArchitectureAudit2Tests` | YARA / Hayabusa / OSV in the sandbox as SYSTEM ("YARA rules compiled", engine.log "Sandbox: RESTRICTED ...", no isolation alert), view folders and ACLs, the `forensics` helper after a real UAC prompt |

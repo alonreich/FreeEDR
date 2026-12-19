@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace Edr.Core;
@@ -29,15 +29,30 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
 
     public static string LoginNetworkKey(Rec e) => $"{e.S("user")}|{SignInRules.NetworkOf(e.S("ip"))}";
 
+    public string LoginOwnerKey(Rec e) =>
+        _in.OwnerOf(e.S("ip")) is { Length: > 0 } owner ? $"{e.S("user")}|{SignInRules.WideNetworkOf(e.S("ip"))}|{owner}" : "";
+
     public string? ConfirmedNetwork(Rec e)
     {
         if (!Ps.Eq(e.S("blade"), "wail2ban") || !Ps.Eq(e.S("kind"), "login") || e.S("ip").Length == 0 || _in.Reviewed.Contains(e.S("id"))) return null;
-        _confirmedLogins ??= _in.Events.Where(x => Ps.Eq(x.S("blade"), "wail2ban") && Ps.Eq(x.S("kind"), "login") && _in.Reviewed.Contains(x.S("id")))
-            .GroupBy(LoginNetworkKey, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Select(x => x.S("time")).ToList(), StringComparer.OrdinalIgnoreCase);
-        if (!_confirmedLogins.TryGetValue(LoginNetworkKey(e), out var times) || !DateTime.TryParse(e.S("time"), CultureInfo.InvariantCulture, out var at)) return null;
-        foreach (var t in times)
-            if (DateTime.TryParse(t, CultureInfo.InvariantCulture, out var c) && Math.Abs((at - c).TotalDays) <= ConfirmedNetworkDays)
-                return SignInRules.NetworkOf(e.S("ip"));
+        if (_confirmedLogins is null)
+        {
+            _confirmedLogins = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var x in _in.Events.Where(x => Ps.Eq(x.S("blade"), "wail2ban") && Ps.Eq(x.S("kind"), "login") && _in.Reviewed.Contains(x.S("id"))))
+                foreach (var k in new[] { LoginNetworkKey(x), LoginOwnerKey(x) }.Where(k => k.Length > 0))
+                {
+                    if (!_confirmedLogins.TryGetValue(k, out var list)) _confirmedLogins[k] = list = [];
+                    list.Add(x.S("time"));
+                }
+        }
+        if (!DateTime.TryParse(e.S("time"), CultureInfo.InvariantCulture, out var at)) return null;
+        foreach (var (key, label) in new[] { (LoginNetworkKey(e), SignInRules.NetworkOf(e.S("ip"))), (LoginOwnerKey(e), $"{_in.OwnerOf(e.S("ip"))}, {SignInRules.WideNetworkOf(e.S("ip"))}") })
+        {
+            if (key.Length == 0 || !_confirmedLogins.TryGetValue(key, out var times)) continue;
+            foreach (var t in times)
+                if (DateTime.TryParse(t, CultureInfo.InvariantCulture, out var c) && Math.Abs((at - c).TotalDays) <= ConfirmedNetworkDays)
+                    return label;
+        }
         return null;
     }
 
@@ -303,14 +318,27 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             (verdict, why) = (Verdicts.Info, $"It happened {FormatWhen(rep.S("eventTime"), "dd MMM HH:mm")}, before FreeEDR was installed. Listed for reference: open it only if you do not recognise it.");
         if (known is not null)
             (verdict, why) = (Verdicts.Info, $"You already said a sign-in from this network ({known}) was you, within {ConfirmedNetworkDays} days.");
-        if (verdict == Verdicts.NeedsYou && !pinned && IsWindowsTalkingToMicrosoft(rep, _in.OwnerOf(rep.S("destIp")), _signers.SignerOf))
-            (verdict, why) = (Verdicts.Info, $"Windows' own rundll32 (signed by Microsoft) talked to a Microsoft server ({_in.OwnerOf(rep.S("destIp"))}).");
+        var rank = Catalog.Rank(rep.S("severity")) ?? 2;
+        var learned = !pinned && !history && rank < 4 && verdict == Verdicts.ProbablyFine && IsAny(rep.S("blade"), "realtime", "sigma") &&
+                      members.Any(x => Calm.InLearningWeek(x.S("time"), _in.Status?.S("installedAt")));
+        if (learned)
+            (verdict, why) = (Verdicts.Info, $"Learned as normal in FreeEDR's first {Calm.LearningDays} days: done by software with a valid digital signature.");
+        var autoClosed = !learned && !pinned && rank < 4 && Calm.IsStale(rep.S("time"), Now());
+        if (verdict is Verdicts.NeedsYou or Verdicts.ProbablyFine && !pinned && IsWindowsTalkingToMicrosoft(rep, _in.OwnerOf(rep.S("destIp")), _signers.SignerOf))
+            (verdict, why) = (Verdicts.Info, IsMicrosoftBuildTool(rep.S("process"))
+                ? $"A Microsoft developer tool ({Ps.Leaf(rep.S("process"))}, signed by Microsoft) talked to a Microsoft server ({_in.OwnerOf(rep.S("destIp"))}), for example to download NuGet packages."
+                : $"Windows' own rundll32 (signed by Microsoft) talked to a Microsoft server ({_in.OwnerOf(rep.S("destIp"))}).");
         return NewRow("event", rep.S("time"), rep.S("severity"), cols) with
         {
-            Ev = rep, Group = members, Key = rep.S("id"), Pinned = pinned, Muted = AllReviewed(members), PlainTitle = Plain.Title(rep),
-            Verdict = verdict, VerdictWhy = why, SeenBy = [Catalog.Module(rep.S("blade")).Name],
+            Ev = rep, Group = members, Key = rep.S("id"), Pinned = pinned, Muted = learned || autoClosed || AllReviewed(members), PlainTitle = Plain.Title(rep),
+            Verdict = verdict, VerdictWhy = autoClosed ? $"{why} No repeat for {Calm.AutoCloseDays} days, so it was moved to history by itself." : why,
+            SeenBy = [Catalog.Module(rep.S("blade")).Name], Learned = learned, AutoClosed = autoClosed,
         };
     }
+
+    private DateTime? _now;
+
+    private DateTime Now() => _now ??= _in.Now ?? _in.Events.Select(e => Ps.ToDate(e.S("time"))).Where(d => d is not null).Max() ?? DateTime.Now;
 
     public static string MessageKey(string title) =>
         Ps.Rx(@"\b(check failed|works again|failed|is back|recovered|stopped|started again|restarted)\b").Replace(Ps.Rx(@"\d+").Replace(title, "#"), "~");
@@ -318,9 +346,15 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
     private static readonly HashSet<string> SystemAccounts = new(StringComparer.OrdinalIgnoreCase) { @"NT AUTHORITY\SYSTEM", @"NT AUTHORITY\LOCAL SERVICE", @"NT AUTHORITY\NETWORK SERVICE" };
 
     public static bool IsWindowsTalkingToMicrosoft(Rec e, string owner, Func<string, string?> signerOf) =>
-        Ps.Eq(e.S("blade"), "realtime") && e.I("sysmonId") == 3 && Ps.Eq(Ps.Leaf(e.S("process")), "rundll32.exe") &&
-        e.S("process").StartsWith(EdrPaths.SystemRoot + "\\", StringComparison.OrdinalIgnoreCase) && SystemAccounts.Contains(e.S("user")) &&
+        Ps.Eq(e.S("blade"), "realtime") && e.I("sysmonId") == 3 && (IsWindowsRundll(e) || IsMicrosoftBuildTool(e.S("process"))) &&
         owner.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase) && signerOf(e.S("process")) is { } s && s.StartsWith("Microsoft", StringComparison.Ordinal);
+
+    private static bool IsWindowsRundll(Rec e) =>
+        Ps.Eq(Ps.Leaf(e.S("process")), "rundll32.exe") && e.S("process").StartsWith(EdrPaths.SystemRoot + "\\", StringComparison.OrdinalIgnoreCase) && SystemAccounts.Contains(e.S("user"));
+
+    public static bool IsMicrosoftBuildTool(string process) =>
+        Ps.Match(Ps.Leaf(process), @"^(MSBuild|dotnet|VBCSCompiler|NuGet)\.exe$") &&
+        (process.StartsWith(EdrPaths.ProgramFiles + "\\", StringComparison.OrdinalIgnoreCase) || process.StartsWith(EdrPaths.ProgramFilesX86 + "\\", StringComparison.OrdinalIgnoreCase));
 
     public static string WhenOf(Rec e)
     {
@@ -399,6 +433,14 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             {
                 at = logins.FirstOrDefault(i => Ps.Eq(wail[i].Ev!.S("ip"), ipm.Groups[1].Value), -1);
                 if (at >= 0) list = wail;
+            }
+            else if (Calm.IsLiveTwin(s.Ev.S("title"), s.Ev.S("level"), s.Ev.S("detail")))
+            {
+                var rule = Calm.SysmonRuleName(s.Ev.S("detail"));
+                var img = SigmaProcess.Of(s.Ev).Image;
+                at = edr.FindIndex(r => r.Ev is { } ev && Ps.Eq(ev.S("rule"), rule) && Ps.Eq(ev.S("process"), img));
+                if (at < 0) continue;
+                list = edr;
             }
             if (list is null) { unmatched.Add(s); continue; }
             var into = list[at];
@@ -622,7 +664,10 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             })
             .ToList();
         return new TrayModel(sections, messages, attention, pinnedTotal, claude,
-            needsYou.OrderByDescending(r => r.Pinned).ThenByDescending(r => Catalog.Rank(r.Sev) ?? 0).ThenByDescending(r => r.Time, Ps.Order).ToList());
+            needsYou.OrderByDescending(r => r.Pinned).ThenByDescending(r => Catalog.Rank(r.Sev) ?? 0).ThenByDescending(r => r.Time, Ps.Order).ToList())
+        {
+            Learned = sections.Values.Sum(sm => sm.Rows[0].Count(r => r.Learned)),
+        };
     }
 
     private void BuildWail2Ban(Draft m, List<Rec> fails, List<Rec> logins, List<Rec> banHist)
@@ -708,6 +753,7 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
             var o = (JsonObject)worst.Obj.DeepClone();
             o["fixed"] = fix;
             o["holes"] = g.Count;
+            if (g.Any(v => v.T("exploited"))) o["exploited"] = true;
             o["allIds"] = new JsonArray(g.Select(v => (JsonNode?)JsonValue.Create(v.S("cve"))).Distinct().ToArray());
             var v0 = new Rec(o);
             var r = NewRow("cve", FormatWhen(_in.Cve!.S("scanned"), "yyyy-MM-dd HH:mm:ss"), v0.S("severity"),
@@ -844,8 +890,8 @@ public sealed class ModelBuilder(EdrInputs inputs, ISignerLookup signers)
         var totalUpdates = cve + apps;
         if (totalUpdates > 0)
         {
-            if (cve > 0 && apps > 0) subOk += $"  {cve} security fix{(cve != 1 ? "es" : "")} and {apps} app update{(apps != 1 ? "s" : "")} waiting in Updates.";
-            else if (cve > 0) subOk += $"  {cve} security fix{(cve != 1 ? "es" : "")} waiting in Updates.";
+            if (cve > 0 && apps > 0) subOk += $"  Python packages: {cve} update{(cve != 1 ? "s" : "")}, and {apps} app update{(apps != 1 ? "s" : "")} waiting in Updates.";
+            else if (cve > 0) subOk += $"  Python packages: {cve} update{(cve != 1 ? "s" : "")} waiting in Updates.";
             else subOk += $"  {apps} app update{(apps != 1 ? "s" : "")} waiting in Updates.";
         }
         return new("ok", "You're protected", subOk);

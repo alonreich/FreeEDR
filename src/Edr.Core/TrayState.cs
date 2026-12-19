@@ -87,6 +87,7 @@ public sealed class TrayState
             }
             _dirty = false;
             snapshot = _work.Snapshot();
+            snapshot.Now = DateTime.Now;
         }
         var model = new ModelBuilder(snapshot, Signers).Build();
         _published = snapshot;

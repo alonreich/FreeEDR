@@ -62,8 +62,10 @@ network check (`NetWatch`). `realtime` also pauses the clipboard check (the engi
 | Medium | Run-key changes, LOLBin network use, Wail2Ban bans, ASR/CFA blocks | Wail2Ban only (level "Everything": all) | yes, except Wail2Ban bans and Defender blocks |
 | Low / Info | program run from Downloads, scan results, app updates, status | scan/health only | no |
 
-Real-time severities: `Catalog.RuleSeverity` (unknown = Medium, WMI = High). Sigma: `crit*` level or "Severe" in the
-title = Critical, else High. A test (`SysmonRuleTests`) checks that every rule name has a severity and an explanation (`Hints.Rules`).
+Real-time severities: `Catalog.RuleSeverity` (unknown = Medium, WMI = High). Sigma (`Calm.SigmaSeverity`): `crit*` level or
+"Severe" in the title = Critical; an encoded / Base64 / obfuscated PowerShell title whose program or parent is signed
+(`Verdicts.TrustedMaker`) = Medium; else High. Vulnerability (`cve`) events: on the CISA known-exploited list = Critical
+("used in real attacks"), else High/Critical are written as Medium. A test (`SysmonRuleTests`) checks that every rule name has a severity and an explanation (`Hints.Rules`).
 
 ## 3. Real-time pipeline (`Realtime.Handle`)
 Subscriptions (`Native\EventSubscription`, wevtapi `EvtSubscribe`) on Sysmon IDs 1, 3, 6, 8, 10, 11, 12, 13, 14, 19,
@@ -334,8 +336,12 @@ One profile = a set of allows stored with `profile = <id>`, switched on or off a
 every default profile whose app is found **once** (`allowProfilesInitialized`); on upgrades it switches on a default
 profile only if it was never offered before (`edr-config.json` `profilesOffered`, `Profiles.NewDefaults`; the first
 upgrade with this list treats every profile except `Profiles.LegacyReAdded` as offered), so a profile the user switched
-off stays off. `Profiles.RefreshedOnUpgrade` (claude-code, openai-codex, powershell-store, vcpkg, antigravity, edge, wpbbin, onedrive, teams, vscode,
-git, docker) are rewritten when on. No entry trusts a program by its name alone: a `*\name.exe` image or parent needs
+off stays off. `Profiles.RefreshedOnUpgrade` (claude-code, openai-codex, powershell-store, vcpkg, antigravity, edge, wpbbin, keypulse, freesnip, onedrive, teams, vscode,
+git, docker, chrome, razer, office, google-drive, dotnet-sdk) are rewritten when on. Out-of-the-box updater entries: `edge`
+trusts Edge's own `MicrosoftEdgeAutoLaunch_*` Run value only when it points to the signed msedge.exe that wrote it,
+`office` the `Microsoft\Office\*` tasks schtasks creates for Office's `Integrator.exe`, `google-drive` the
+`GoogleDriveFS` Run value Google's updater (`%SystemRoot%\SystemTemp\GoogleUpdater_*\setup.exe`, admin-only) points into
+Program Files. No entry trusts a program by its name alone: a `*\name.exe` image or parent needs
 a signer, a detail or a rooted path, and a per-user `rule: *` with a Microsoft signer names the executable
 (`AppSecAudit7Tests`). `Profiles.Retired` (`freeedr-build`: trusted any `FreeEDR-Setup*` / `FreeEDR-Tray*` name and
 rundll32 connections) is removed by Setup and by the engine. Claude Code's
@@ -493,9 +499,24 @@ stored, only the excerpt in the alert.
 * `Detection.IsOwnEngineExclusion`: Defender (MsMpEng) writing the registry record of exactly one of FreeEDR's own
   exclusions (`Exclusions\Processes|Paths\` + one of the four programs `OwnProcess.IsOwnExe` knows, or `<install>\setup-src`)
   is built-in benign; any other exclusion still alerts.
-* `ModelBuilder.IsWindowsTalkingToMicrosoft`: a System32 rundll32 running as SYSTEM or a service account, signed by
-  Microsoft (catalog signatures count, `Native\CatalogSignature`), connecting to an address whose RDAP owner is Microsoft
+* `ModelBuilder.IsWindowsTalkingToMicrosoft`: a System32 rundll32 running as SYSTEM or a service account, or a Microsoft
+  build tool in Program Files (`IsMicrosoftBuildTool`: MSBuild, dotnet, VBCSCompiler, NuGet), signed by Microsoft (catalog
+  signatures count, `Native\CatalogSignature`), connecting to an address whose RDAP owner is Microsoft
   (`data\netrep\owners.json`, looked up by `NetWatch.WantOwner`) is Info.
+* **Sigma twins of live alerts** (`Calm.IsLiveTwin`): a Sigma hit below critical on a Sysmon event whose `RuleName` is a
+  real-time rule (not a `NeverAllowedByWildcard` one) is skipped by the scan while Running programs is not paused: the
+  live check already reported or trusted that exact event. Older twins in the history are folded into the live row
+  (`ModelBuilder.Correlate`), or hidden when the live alert was trusted.
+* **Start-up entries once per value** (`StartupValues`, `state.json startupValues`, 5,000 kept): a Sysmon 13 Run-key write
+  whose key and value (SHA256) were already seen is not reported again; a new or changed value still alerts.
+* **Learning week** (`Calm.InLearningWeek`, 7 days from `installedAt`): a realtime / Sigma row below Critical judged
+  *Probably fine* (signed program) with a member in that week is *learned*: Info, closed, counted in `TrayModel.Learned`;
+  the end-of-week notification says how many.
+* **Auto-close** (`Calm.IsStale`): a non-critical row that is not a *Was this you?* question and has no repeat for 7 days
+  (against `EdrInputs.Now`, else the newest event) is closed (`Row.AutoClosed`) and leaves the open lists.
+* **Broad trusts end** (`Engine.ExpireBroadTrusts`, every 6 h): a user trust `AllowRisk.Of` flags (folder-wide, every
+  program, Windows tool, unsigned user folder) that is 30+ days old and unused for 30 days (after 30 days of tracking) is
+  removed with the usual "Untrusted" audit event.
 * Realtime alerts carry `eventTime` (when Sysmon saw it); the dashboard shows it and says when the alert was read later.
 * **Noise budget** (`NoiseBudget`, `EngineContext.Event`, UI audit 11): a realtime or Sigma alert below Critical, not a
   *Was this you?* title and not a `Catalog.NeverAllowedByWildcard` rule, repeating with the same title + program + parent
@@ -506,6 +527,9 @@ stored, only the excerpt in the alert.
 * **Allow hits** (`AllowHits`): every realtime / Sigma allow that hides something records its id and time
   (`state.json allowHits`, `status.json allowHits` with `since`); the Trusted page shows *Last used* and offers to remove
   user trusts unused for 30 days.
+* **Known exploited vulnerabilities** (`KnownExploited`, scan step after OSV): downloads the CISA list
+  (`KnownExploited.Url`, 32 MB at most), keeps its CVE ids in `data\kev-ids.txt` (used when the download fails) and marks
+  every OSV row whose CVE or alias is on it `exploited: true`. Only those make Updates and Home red.
 * **Clipboard prose** (`ClipboardRules.IsProse`): text over 600 characters, or one long sentence-like line (15+ words,
   70% plain words), is checked line by line and prose lines are skipped; a real command line inside it still alerts.
 * **desktop.ini in a Startup folder** (`Verdicts.IsStartupFolderSettings`) is Info: it cannot start anything.

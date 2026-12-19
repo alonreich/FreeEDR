@@ -26,6 +26,8 @@ public sealed record Row
     public IReadOnlyList<Rec> Related { get; init; } = [];
     public IReadOnlyList<string> SeenBy { get; init; } = [];
     public string Risk { get; init; } = "";
+    public bool Learned { get; init; }
+    public bool AutoClosed { get; init; }
     public bool NeedsYou => Verdict == Verdicts.NeedsYou && !Muted;
 
     public bool Equals(Row? other) => ReferenceEquals(this, other);
@@ -42,5 +44,7 @@ public sealed record Overall(string Key, string Text, string Sub);
 public sealed record TrayModel(IReadOnlyDictionary<string, SectionModel> Sec, IReadOnlyList<Row> Messages, int Attention, int Pinned, string? Claude,
                                IReadOnlyList<Row> NeedsYou)
 {
+    public int Learned { get; init; }
+
     public static TrayModel Empty() => new(Catalog.Sections.ToDictionary(s => s.Key, SectionModel.Empty), [], 0, 0, null, []);
 }

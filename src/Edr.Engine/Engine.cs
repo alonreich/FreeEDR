@@ -148,6 +148,7 @@ internal sealed class Engine : IDisposable
         Safely("Settings guard", _ctx.Guard.Start);
         _watch.Load();
         _ctx.Proven.Load(_ctx.State.Seen("provenCommands"));
+        _ctx.Startup.Load(_ctx.State.Seen("startupValues"));
         _ctx.AllowHits.Load(_ctx.State.GetObject("allowHits"));
         _ctx.Excl.Load();
         _ctx.Blocks.Load();
@@ -240,6 +241,7 @@ internal sealed class Engine : IDisposable
                     Safely("Event archive health", ReportArchiveProblem);
                     Safely("Verdicts file", _ctx.Blocks.CheckIfChanged);
                     Safely("Log clear summary", ReportClearBurst);
+                    Safely("Broad trusts", ExpireBroadTrusts);
                     Safely("Module checks", CheckModules);
                     Later(_ctx.Maintenance, "User folders", () => UserFolders.Ensure(_ctx.Paths));
                     Later(_ctx.Maintenance, "Event views", () => UserFolders.RefreshViews(_ctx));
@@ -432,6 +434,20 @@ internal sealed class Engine : IDisposable
             IocListWritten: File.Exists(_ctx.Paths.IocFile) ? File.GetLastWriteTime(_ctx.Paths.IocFile) : null));
         if (_ctx.AllowHits.TakeDirty()) { _ctx.State.Set("allowHits", _ctx.AllowHits.ToJson()); _ctx.State.Save(); }
         if (_ctx.Proven.TakeDirty()) { _ctx.State.SetSeen("provenCommands", _ctx.Proven.ToSaved(), ProvenCommands.Keep); _ctx.State.Save(); }
+        if (_ctx.Startup.TakeDirty()) { _ctx.State.SetSeen("startupValues", _ctx.Startup.ToSaved(), StartupValues.Keep); _ctx.State.Save(); }
+    }
+
+    private DateTime _nextBroadCheck = DateTime.MinValue;
+
+    private void ExpireBroadTrusts()
+    {
+        var now = DateTime.Now;
+        if (now < _nextBroadCheck) return;
+        _nextBroadCheck = now.AddHours(6);
+        foreach (var list in new[] { "realtimePath", "realtime", "sigma" })
+            foreach (var x in _ctx.Excl[list].ToList())
+                if (Calm.BroadExpired(AllowRisk.Of(list, new Rec(x)) is not null, x.Str("added"), _ctx.AllowHits.LastHitOf(x.Str("id")), _ctx.AllowHits.Since, now))
+                    _ctx.Excl.Remove(list, x, $"FreeEDR (broad trust not used for {Calm.BroadAllowDays} days)");
     }
 
     private string _sandboxReported = "";

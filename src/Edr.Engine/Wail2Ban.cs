@@ -328,7 +328,7 @@ internal sealed class Wail2Ban(Context ctx)
         ctx.Log.Audit($"Account {user} locked out (caller: {from})");
         if (SignInRules.IsLocalCaller(from, Environment.MachineName))
         {
-            ctx.Event("wail2ban", "Low", $"Account {user} was locked after wrong passwords typed at this PC",
+            ctx.Event("wail2ban", "Info", $"Account {user} was locked after wrong passwords typed at this PC",
                       detail: $"Windows locked the account after repeated wrong passwords typed at this PC ({from}). Nothing came from the network.",
                       extra: new() { ["kind"] = "lockout", ["user"] = user, ["caller"] = from, ["local"] = true });
             return;

@@ -127,6 +127,8 @@ public sealed class Controller
                    "Why this is risky:\n" +
                    "  •  Anything it does, now or later, is hidden from you.\n" +
                    "  •  If it is ever tricked, hijacked or replaced by malware, FreeEDR stays silent.\n" +
+                   (a.Kind == ActionKind.TrustFolder ? "  •  This hides ALL activity in this folder, malware included.\n" : "") +
+                   $"  •  If the Trusted page marks it risky, it ends by itself after {Calm.BroadAllowDays} days without use.\n" +
                    (exact is not null ? $"\nSafer: trust only this chain:\n  {exact}" : "");
         string[] choices = exact is not null ? ["Trust this chain", "Trust it all", "Cancel"] : ["Trust it all", "Cancel"];
         var pick = await Dialogs.Choose("This trusts a lot more than this alert", text, choices, danger: true, dangerIndex: Array.IndexOf(choices, "Trust it all"));

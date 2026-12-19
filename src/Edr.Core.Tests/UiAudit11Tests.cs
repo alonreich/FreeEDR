@@ -12,7 +12,8 @@ public class UiAudit11Tests
         return File.ReadAllText(Path.Combine(d!.FullName, rel));
     }
 
-    private static Row Cve(string sev, bool muted = false) => new() { Kind = "cve", Sec = "cve", Cols = [], Sev = sev, Muted = muted };
+    private static Row Cve(string sev, bool muted = false, bool exploited = false) =>
+        new() { Kind = "cve", Sec = "cve", Cols = [], Sev = sev, Muted = muted, Entry = exploited ? Rec.Parse("{\"exploited\":true}") : null };
 
     private static TrayModel WithCves(params Row[] rows)
     {
@@ -25,7 +26,7 @@ public class UiAudit11Tests
     [Fact]
     public void Urgent_security_fixes_count_as_act_now()
     {
-        var m = WithCves(Cve("critical"), Cve("high"), Cve("medium"), Cve("critical", muted: true));
+        var m = WithCves(Cve("critical", exploited: true), Cve("medium", exploited: true), Cve("critical"), Cve("high"), Cve("critical", muted: true, exploited: true));
         Assert.Equal(2, Verdicts.UrgentFixes(m).Count);
         Assert.Empty(Verdicts.UrgentFixes(null));
         var now = DateTime.Now;

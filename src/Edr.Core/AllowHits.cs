@@ -25,6 +25,11 @@ public sealed class AllowHits
         }
     }
 
+    public DateTime? LastHitOf(string id)
+    {
+        lock (_gate) return _hits.TryGetValue(id, out var t) ? t : null;
+    }
+
     public bool TakeDirty()
     {
         lock (_gate)
