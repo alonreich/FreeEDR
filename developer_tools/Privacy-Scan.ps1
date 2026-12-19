@@ -25,9 +25,10 @@ try {
 } catch { }
 $mail = (& git config user.email 2>$null)
 if ($mail -and $mail -notmatch 'noreply' -and $mail -notmatch '(?i)@(([a-z0-9-]+\.)*example\.(com|org|net)|([a-z0-9-]+\.)+(test|invalid|example|localhost))$') { Add-Term 'your git e-mail' $mail }
-$private = Join-Path $env:USERPROFILE '.freeedr-private.txt'
+$vault = if ($env:FREEEDR_SENSITIVE_DIR) { $env:FREEEDR_SENSITIVE_DIR } else { Join-Path (Split-Path -Parent $Repo) 'Projects_Sensitive_Data\FreeEDR' }
+$private = Join-Path $vault 'private-terms.txt'
 if (Test-Path -LiteralPath $private) {
-    foreach ($l in [IO.File]::ReadAllLines($private)) { if ($l.Trim() -and -not $l.Trim().StartsWith('#')) { Add-Term 'a private term (.freeedr-private.txt)' $l } }
+    foreach ($l in [IO.File]::ReadAllLines($private)) { if ($l.Trim() -and -not $l.Trim().StartsWith('#')) { Add-Term 'a private term (private-terms.txt)' $l } }
 }
 
 $allowIps = @{}

@@ -115,7 +115,7 @@ NativeAOT publish))
   SID, LAN IP, real e-mails, unlisted public IPs, real SIDs, notes about a real PC and live-PC dumps. Run by the build
   ([Privacy] gate) and `.githooks\` (pre-commit, pre-push; the build sets core.hooksPath). Both hooks then run
   `.githooks\leak-check`, the leak check shared by all projects (master copy: Sanitization\developer_tools\git-hooks).
-  Extra private terms: `%USERPROFILE%\.freeedr-private.txt`
+  Extra private terms: `..\Projects_Sensitive_Data\FreeEDR\private-terms.txt` (update-signing key: its `keys\` folder; override: `FREEEDR_SENSITIVE_DIR`)
 * The legacy PowerShell scripts (EDR-*.ps1, Install-EDR.ps1, Uninstall-EDR.ps1) were deleted from the repository on
   2026-11-06 (git history has them); the installer still removes them from an older install.
 

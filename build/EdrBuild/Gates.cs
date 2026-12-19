@@ -170,9 +170,12 @@ internal static class Gates
         return true;
     }
 
-    public static IEnumerable<string> LooseUpdateKeys(string? profile = null)
+    public static string Vault(string root) =>
+        Environment.GetEnvironmentVariable("FREEEDR_SENSITIVE_DIR") is { Length: > 0 } v ? v : Path.GetFullPath(Path.Combine(root, "..", "Projects_Sensitive_Data", "FreeEDR"));
+
+    public static IEnumerable<string> LooseUpdateKeys(string? vault = null)
     {
-        var dir = Path.Combine(profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".freeedr-keys");
+        var dir = Path.Combine(vault ?? Vault(Directory.GetCurrentDirectory()), "keys");
         if (!Directory.Exists(dir)) yield break;
         foreach (var f in Directory.EnumerateFiles(dir, "*.pem"))
         {

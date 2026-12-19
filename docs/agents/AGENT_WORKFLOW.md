@@ -119,7 +119,7 @@ Installed copies: a SignPath-signed update is accepted by an unsigned install th
 
 **Privacy gate (`Gates.PrivacyScan`, `developer_tools\Privacy-Scan.ps1`).** Before the C# tests, every tracked and new
 file is scanned for this PC's account / PC / host name, account SID and LAN IP, terms listed in
-`%USERPROFILE%\.freeedr-private.txt` (never committed), real e-mail addresses, public IPs not in
+`..\Projects_Sensitive_Data\FreeEDR\private-terms.txt` (never committed), real e-mail addresses, public IPs not in
 `developer_tools\privacy-allow.txt`, real SIDs, notes about what was seen on a real PC, and live-PC dumps (`Fixtures\live*`,
 `.evtx`, `.log`, key files). A hit fails the build (values masked). The build also sets `core.hooksPath` to `.githooks`:
 `pre-commit` scans what is staged, `pre-push` scans every commit being pushed and refuses `archive/*` branches. Never
