@@ -2,7 +2,7 @@
 
 ## This project
 
-- **Read first:** `docs\README.md`; its table in section 4 names the docs for your task.
+- **Read first:** `docs/index.md`, then only the docs it names for your task.
 - **Changelog:** `docs/CHANGELOG.md`, `## Unreleased`: users under `### What's new for you`, developers under `### Technical`.
 - **Test:** `.\developer_tools\Run_Tests.cmd` (unit tests). For the full suite: `.\dev_build.cmd`, then, not as administrator, `powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\Run-Tests.ps1`. Check every FAIL and WARN in `tests\results\last-run.txt`, report every SKIP.
 - **Private data:** `..\Projects_Sensitive_Data\FreeEDR\`

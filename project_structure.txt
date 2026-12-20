@@ -1,1 +1,3 @@
+Start at docs/index.md: it names the one doc for each job. This file is the detailed map of the files.
+
 FreeEDR - the project structure and agent entry point moved to docs\README.md. Read that file first.
