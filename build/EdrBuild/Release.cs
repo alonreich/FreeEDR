@@ -30,7 +30,7 @@ internal static class Release
     {
         var (rc, sha) = Git(root, "rev-parse", "--short=12", "HEAD");
         var commit = rc == 0 && sha.Length > 0 ? sha : "nogit";
-        var dirty = rc == 0 && Git(root, "status", "--porcelain", "--untracked-files=no").Output.Length > 0;
+        var dirty = rc == 0 && Git(root, "status", "--porcelain", "--untracked-files=no", "--", ".", ":(exclude)developer_tools/test-window.json").Output.Length > 0;
         var source = commit + (dirty ? ".dirty" : "");
         if (dev)
         {
