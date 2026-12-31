@@ -130,8 +130,11 @@ public class SignInRulesTests
     [Fact]
     public void Log_hits_from_before_the_install_are_history()
     {
-        Assert.True(ModelBuilder.BeforeInstall("2026-11-28 15:57:26.799 +02:00", "2026-12-01T17:39:37"));
-        Assert.False(ModelBuilder.BeforeInstall("2026-12-01 18:00:00.000 +02:00", "2026-12-01T17:39:37"));
+        static string Event(string localTime) =>
+            new DateTimeOffset(DateTime.Parse(localTime, System.Globalization.CultureInfo.InvariantCulture)).ToString("yyyy-MM-dd HH:mm:ss.fff zzz", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(ModelBuilder.BeforeInstall(Event("2026-11-28 15:57:26.799"), "2026-12-01T17:39:37"));
+        Assert.True(ModelBuilder.BeforeInstall(Event("2026-12-01 17:39:36"), "2026-12-01T17:39:37"));
+        Assert.False(ModelBuilder.BeforeInstall(Event("2026-12-01 18:00:00"), "2026-12-01T17:39:37"));
         Assert.False(ModelBuilder.BeforeInstall("2026-11-28 15:57:26", ""));
     }
 

@@ -282,6 +282,7 @@ tag and "Unreleased" is empty):
 - The scan log no longer says the Windows log rules were updated when the download failed; it says the rules were kept and how old they are, and only warns once they are more than 30 days old.
 
 ### Technical
+- `SignInRulesTests.Log_hits_from_before_the_install_are_history` builds its event times in the PC's own time zone, like the scanner and the installer do, so it also passes on GitHub (UTC).
 - Release: the test window's per-project settings file `developer_tools/test-window.json` (tracked in git) is left out of every clean-tree check, so moving the window never blocks a build or release.
 - Private files moved into `..\Projects_Sensitive_Data\FreeEDR\` (override `FREEEDR_SENSITIVE_DIR`): `Privacy-Scan.ps1` reads `private-terms.txt` there, `Gates.LooseUpdateKeys` looks for the update-signing key in its `keys\` folder, which is now the agreed place for it (the build reports it instead of warning).
 - Unified workflow: shared `build/RepoBuild` (`--checks` CI mode, `when: "ci"`/`"local"` steps, releases keep the newest 10 and delete older releases and tags), tests through `developer_tools\Run_Tests.cmd` (shared test overlay), shared `.github/workflows/leak-check.yml` and `ci.yml` (replaces the old unit-test workflow); `release.yml` keeps the 10 newest verified releases and deletes older releases with their tags; `build/app.json` runs the unit tests from `src`; `Pull_Code_files.py` removed.
