@@ -282,6 +282,8 @@ tag and "Unreleased" is empty):
 - The scan log no longer says the Windows log rules were updated when the download failed; it says the rules were kept and how old they are, and only warns once they are more than 30 days old.
 
 ### Technical
+- Shared test gate: exit 6 means tests that open windows wait while a game is open. `build/RepoBuild` warns about it in a dev build and stops a release; `AGENTS.md` says what agents do then.
+- Tests: the clipboard test (it closes and reopens Ditto) has the trait `Category=OpensWindow`; `build/app.json` lists it under `"windows"`, so `Run_Tests.cmd` leaves it for later while a game is open.
 - `SignInRulesTests.Log_hits_from_before_the_install_are_history` builds its event times in the PC's own time zone, like the scanner and the installer do, so it also passes on GitHub (UTC).
 - Release: the test window's per-project settings file `developer_tools/test-window.json` (tracked in git) is left out of every clean-tree check, so moving the window never blocks a build or release.
 - Private files moved into `..\Projects_Sensitive_Data\FreeEDR\` (override `FREEEDR_SENSITIVE_DIR`): `Privacy-Scan.ps1` reads `private-terms.txt` there, `Gates.LooseUpdateKeys` looks for the update-signing key in its `keys\` folder, which is now the agreed place for it (the build reports it instead of warning).

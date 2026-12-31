@@ -4,7 +4,8 @@
   "version": { "scheme": "calver", "files": [] },
   "changelog": { "path": "docs/CHANGELOG.md", "pending": "Unreleased", "promote": false },
   "checks": [
-    { "title": "Unit tests", "run": ["cmd", "/c", "cd /d src && dotnet test --project Edr.Core.Tests -c Release"] }
+    { "title": "Unit tests", "run": ["cmd", "/c", "cd /d src && dotnet test --project Edr.Core.Tests -c Release"],
+      "windows": { "what": "the clipboard test, which closes and reopens a running clipboard program (Ditto)", "only": ["--filter-trait", "Category=OpensWindow"], "skip": ["--filter-not-trait", "Category=OpensWindow"] } }
   ],
   "clean": [],
   "outputDir": "compiled",

@@ -151,7 +151,7 @@ public class ActionTests
         Assert.DoesNotContain("Process:", prompt);
     }
 
-    [Fact]
+    [Fact, Trait("Category", "OpensWindow")]
     public void Win32_SetClipboardText_succeeds_for_non_empty_text()
     {
         using var paused = ClipboardManagers.Pause();
