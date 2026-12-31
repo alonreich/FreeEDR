@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['*.md', 'docs/**/*.md', 'developer_tools/test-window.json']
   pull_request:
+    paths-ignore: ['*.md', 'docs/**/*.md', 'developer_tools/test-window.json']
   workflow_dispatch:
 
 permissions:

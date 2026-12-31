@@ -282,6 +282,7 @@ tag and "Unreleased" is empty):
 - The scan log no longer says the Windows log rules were updated when the download failed; it says the rules were kept and how old they are, and only warns once they are more than 30 days old.
 
 ### Technical
+- GitHub: a push that changes only `*.md`, `docs/**/*.md` or `developer_tools/test-window.json` no longer starts the tests (`paths-ignore`). `release.requiredChecks` in `build/app.json` names the checks a release needs; after such a push the shared `build/RepoBuild` uses the checks of the last code change. `Run_Tests.cmd github` waits for the checks after a push (`AGENTS.md` step 9).
 - Shared test gate: exit 6 means tests that open windows wait while a game is open. `build/RepoBuild` warns about it in a dev build and stops a release; `AGENTS.md` says what agents do then.
 - Tests: the clipboard test (it closes and reopens Ditto) has the trait `Category=OpensWindow`; `build/app.json` lists it under `"windows"`, so `Run_Tests.cmd` leaves it for later while a game is open.
 - `SignInRulesTests.Log_hits_from_before_the_install_are_history` builds its event times in the PC's own time zone, like the scanner and the installer do, so it also passes on GitHub (UTC).

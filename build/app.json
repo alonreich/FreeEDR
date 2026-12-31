@@ -13,7 +13,7 @@
     { "title": "FreeEDR local build (all gates, tests, NativeAOT, installer)", "run": ["cmd.exe", "/d", "/c", "call", "build\\ci-build.cmd", "--dev"] }
   ],
   "outputs": ["compiled/*"],
-  "release": { "publish": "workflow", "workflow": "release.yml" },
+  "release": { "publish": "workflow", "requiredChecks": ["Every check of build/app.json", "Nothing private in what this push adds"], "workflow": "release.yml" },
   "dev": [
     { "run": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "build/DevRun.ps1"] }
   ]
